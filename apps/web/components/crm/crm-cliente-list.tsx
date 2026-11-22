@@ -6,6 +6,7 @@ import {
   ETAPA_COTIZACION_LABEL,
   formatRelativo,
   formatWhen,
+  NOTIFICACION_ASESOR_LABEL,
   RUTA_COMERCIAL_LABEL,
   TIPO_EVENTO_LABEL,
   VISITA_LABEL,
@@ -13,6 +14,7 @@ import {
 import type {
   ClienteListItem,
   EstadoAtencion,
+  EstadoNotificacionAsesor,
   EtapaCotizacion,
   VisitaEstado,
 } from "@tres-cielos/shared";
@@ -23,14 +25,22 @@ const EM_DASH = "\u2014";
 
 /** Columnas alineadas entre cabecera y filas (lg+). */
 const LIST_GRID_COLS =
-  "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,13.5rem)_minmax(0,7.75rem)_minmax(0,4.75rem)_minmax(0,6.75rem)]";
+  "lg:grid-cols-[minmax(0,1.05fr)_minmax(0,11rem)_minmax(0,6.25rem)_minmax(0,13rem)_minmax(0,4.25rem)_minmax(0,6.25rem)]";
+
+export type AsesorOpcion = { id: string; nombre: string };
 
 type Props = {
   rows: ClienteListItem[];
   total: number;
   loading: boolean;
   error: string | null;
+  asesores: AsesorOpcion[];
+  canReasignar: boolean;
+  accionClienteId: string | null;
+  accionError: { id: string; mensaje: string } | null;
   onDelete: (id: string, nombre: string) => void;
+  onReasignar: (clienteId: string, oportunidadId: string, asesorId: string) => void;
+  onReenviar: (clienteId: string, oportunidadId: string) => void;
 };
 
 export function CrmClienteList({
@@ -38,7 +48,13 @@ export function CrmClienteList({
   total,
   loading,
   error,
+  asesores,
+  canReasignar,
+  accionClienteId,
+  accionError,
   onDelete,
+  onReasignar,
+  onReenviar,
 }: Props) {
   return (
     <section className="glass overflow-hidden rounded-glass">
@@ -65,6 +81,7 @@ export function CrmClienteList({
         <span>Cliente</span>
         <span>Etapa</span>
         <span>Atenci{"\u00f3"}n</span>
+        <span>Asesor</span>
         <span className="text-right">Actividad</span>
         <span className="text-right">Acciones</span>
       </div>
@@ -80,7 +97,19 @@ export function CrmClienteList({
       ) : (
         <ul className="divide-y divide-white/35">
           {rows.map((c) => (
-            <ClienteRow key={c.id} cliente={c} onDelete={onDelete} />
+            <ClienteRow
+              key={c.id}
+              cliente={c}
+              asesores={asesores}
+              canReasignar={canReasignar}
+              busy={accionClienteId === c.id}
+              accionError={
+                accionError?.id === c.id ? accionError.mensaje : null
+              }
+              onDelete={onDelete}
+              onReasignar={onReasignar}
+              onReenviar={onReenviar}
+            />
           ))}
         </ul>
       )}
@@ -97,10 +126,22 @@ export function CrmClienteList({
 
 function ClienteRow({
   cliente: c,
+  asesores,
+  canReasignar,
+  busy,
+  accionError,
   onDelete,
+  onReasignar,
+  onReenviar,
 }: {
   cliente: ClienteListItem;
+  asesores: AsesorOpcion[];
+  canReasignar: boolean;
+  busy: boolean;
+  accionError: string | null;
   onDelete: (id: string, nombre: string) => void;
+  onReasignar: (clienteId: string, oportunidadId: string, asesorId: string) => void;
+  onReenviar: (clienteId: string, oportunidadId: string) => void;
 }) {
   const nombre = displayName(c.nombre);
   const etapa =
@@ -214,6 +255,16 @@ function ClienteRow({
           <EstadoPill estado={c.estadoAtencion} />
         </div>
 
+        <AsesorCelda
+          cliente={c}
+          asesores={asesores}
+          canReasignar={canReasignar}
+          busy={busy}
+          error={accionError}
+          onReasignar={onReasignar}
+          onReenviar={onReenviar}
+        />
+
         <div className="flex min-w-0 items-center justify-between gap-3 lg:block lg:pt-0.5 lg:text-right">
           <time
             className="min-w-0 shrink truncate text-xs text-ink/45 tabular-nums"
@@ -257,6 +308,140 @@ function ClienteRow({
       </div>
     </li>
   );
+}
+
+function AsesorCelda({
+  cliente: c,
+  asesores,
+  canReasignar,
+  busy,
+  error,
+  onReasignar,
+  onReenviar,
+}: {
+  cliente: ClienteListItem;
+  asesores: AsesorOpcion[];
+  canReasignar: boolean;
+  busy: boolean;
+  error: string | null;
+  onReasignar: (clienteId: string, oportunidadId: string, asesorId: string) => void;
+  onReenviar: (clienteId: string, oportunidadId: string) => void;
+}) {
+  const nombre =
+    c.asesorAsignadoNombre ??
+    (c.asesorAsignadoId ? "Asesor asignado" : "Sin asignar");
+  const opciones = opcionesAsesor(asesores, c);
+  const puedeCambiar = canReasignar && Boolean(c.oportunidadId);
+
+  return (
+    <div className="min-w-0 lg:pt-0.5">
+      {puedeCambiar ? (
+        <label className="block min-w-0">
+          <span className="sr-only">Asesor de {displayName(c.nombre)}</span>
+          <select
+            className="glass-input-sm disabled:opacity-60"
+            value={c.asesorAsignadoId ?? ""}
+            disabled={busy}
+            aria-label={`Asesor de ${displayName(c.nombre)}`}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (!next || !c.oportunidadId || next === (c.asesorAsignadoId ?? "")) {
+                return;
+              }
+              onReasignar(c.id, c.oportunidadId, next);
+            }}
+          >
+            <option value="" disabled>
+              Sin asignar
+            </option>
+            {opciones.map((asesor) => (
+              <option key={asesor.id} value={asesor.id}>
+                {asesor.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="truncate text-xs font-medium text-ink" title={nombre}>
+          {nombre}
+        </p>
+      )}
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <AvisoPill cliente={c} />
+        {puedeCambiar && c.asesorAsignadoId ? (
+          <button
+            type="button"
+            className="text-[10px] font-medium text-teal hover:underline disabled:opacity-50"
+            disabled={busy}
+            onClick={() => {
+              if (c.oportunidadId) onReenviar(c.id, c.oportunidadId);
+            }}
+          >
+            Reenviar aviso
+          </button>
+        ) : null}
+      </div>
+      {puedeCambiar ? null : canReasignar && !c.oportunidadId ? (
+        <p className="mt-1 text-[10px] text-ink/40">Sin oportunidad para reasignar</p>
+      ) : null}
+      {error ? <p className="mt-1 text-[11px] text-red-800">{error}</p> : null}
+    </div>
+  );
+}
+
+function opcionesAsesor(
+  asesores: AsesorOpcion[],
+  cliente: ClienteListItem,
+): AsesorOpcion[] {
+  if (!cliente.asesorAsignadoId) return asesores;
+  if (asesores.some((asesor) => asesor.id === cliente.asesorAsignadoId)) {
+    return asesores;
+  }
+  return [
+    ...asesores,
+    {
+      id: cliente.asesorAsignadoId,
+      nombre: cliente.asesorAsignadoNombre ?? "Asesor actual",
+    },
+  ];
+}
+
+function AvisoPill({ cliente }: { cliente: ClienteListItem }) {
+  if (!cliente.asesorAsignadoId) {
+    return <span className="text-[10px] text-ink/35">Sin aviso</span>;
+  }
+  const estado = cliente.notificacionAsesor?.estado ?? null;
+  const label = estado
+    ? NOTIFICACION_ASESOR_LABEL[estado as EstadoNotificacionAsesor]
+    : "Sin registro";
+  const tone = tonoAviso(estado);
+  const title = [
+    cliente.notificacionAsesor?.detalle,
+    cliente.notificacionAsesor?.en
+      ? formatWhen(cliente.notificacionAsesor.en)
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <span
+      className={`inline-flex max-w-full rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ${tone}`}
+      title={title || label}
+    >
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+function tonoAviso(estado: EstadoNotificacionAsesor | null): string {
+  if (estado === "enviada") return "bg-teal/10 text-teal ring-teal/20";
+  if (estado === "pendiente") return "bg-amber-50 text-amber-900 ring-amber-200/80";
+  if (estado === "fallida") return "bg-red-50 text-red-800 ring-red-100";
+  if (estado === "sin_correo" || estado === "sin_config") {
+    return "bg-amber-50 text-amber-900 ring-amber-200/80";
+  }
+  return "bg-white/55 text-ink/45 ring-white/70";
 }
 
 function AlertChip({

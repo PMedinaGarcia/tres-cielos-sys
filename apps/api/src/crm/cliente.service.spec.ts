@@ -87,6 +87,50 @@ describe("ClienteService", () => {
     expect(res.meta.total).toBe(1);
     expect(res.data[0]?.nombre).toBe("María");
     expect(res.data[0]?.estadoAtencion).toBe("bot_activo");
+    expect(res.data[0]?.asesorAsignadoNombre).toBeNull();
+    expect(res.data[0]?.notificacionAsesor).toBeNull();
+  });
+
+  it("expone el asesor y el estado del aviso", async () => {
+    prisma.cliente.findMany.mockResolvedValue([
+      clienteRow({
+        asesorAsignadoId: "ana",
+        asesorAsignado: { nombre: "Ana López" },
+        asignaciones: [
+          {
+            usuarioDestinoId: "ana",
+            notificacionEstado: "enviada",
+            notificacionDetalle: null,
+            notificacionEn: now,
+          },
+        ],
+      }),
+    ]);
+    prisma.cliente.count.mockResolvedValue(1);
+    const res = await service.list(asesor, { page: 1, pageSize: 20 });
+    expect(res.data[0]?.asesorAsignadoNombre).toBe("Ana López");
+    expect(res.data[0]?.notificacionAsesor).toEqual({
+      estado: "enviada",
+      detalle: null,
+      en: now.toISOString(),
+    });
+  });
+
+  it("con asesor y sin aviso guardado deja el estado en blanco", async () => {
+    prisma.cliente.findMany.mockResolvedValue([
+      clienteRow({
+        asesorAsignadoId: "ana",
+        asesorAsignado: { nombre: "Ana López" },
+        asignaciones: [],
+      }),
+    ]);
+    prisma.cliente.count.mockResolvedValue(1);
+    const res = await service.list(asesor, { page: 1, pageSize: 20 });
+    expect(res.data[0]?.notificacionAsesor).toEqual({
+      estado: null,
+      detalle: null,
+      en: null,
+    });
   });
 
   it("404 si el asesor no ve al cliente ajeno", async () => {

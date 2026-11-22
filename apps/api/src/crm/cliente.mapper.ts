@@ -8,7 +8,9 @@ import type {
 import type {
   ClienteDetail,
   ClienteListItem,
+  EstadoNotificacionAsesor,
   InteraccionDto,
+  NotificacionAsesor,
   OportunidadResumenDto,
   UltimoMensajeDto,
   VinculoClienteDto,
@@ -30,10 +32,27 @@ type MensajePreview = {
 
 type ConversacionListRow = Conversacion & { mensajes?: MensajePreview[] };
 
+type AvisoAsignacionRow = {
+  usuarioDestinoId: string;
+  notificacionEstado: string | null;
+  notificacionDetalle: string | null;
+  notificacionEn: Date | null;
+};
+
+const ESTADOS_AVISO = new Set<string>([
+  "pendiente",
+  "enviada",
+  "fallida",
+  "sin_correo",
+  "sin_config",
+]);
+
 type ClienteListRow = Cliente & {
   tags: Array<{ tag: { nombre: string } }>;
   oportunidades?: Oportunidad[];
   conversaciones?: ConversacionListRow[];
+  asesorAsignado?: { nombre: string } | null;
+  asignaciones?: AvisoAsignacionRow[];
 };
 
 type ClienteDetailRow = Cliente & {
@@ -42,6 +61,8 @@ type ClienteDetailRow = Cliente & {
   notas: NotaCliente[];
   oportunidades: Oportunidad[];
   conversaciones: Conversacion[];
+  asesorAsignado?: { nombre: string } | null;
+  asignaciones?: AvisoAsignacionRow[];
 };
 
 export function toClienteListItem(
@@ -62,6 +83,8 @@ export function toClienteListItem(
     correo: row.correo,
     estadoAtencion: row.estadoAtencion,
     asesorAsignadoId: row.asesorAsignadoId,
+    asesorAsignadoNombre: row.asesorAsignado?.nombre ?? null,
+    notificacionAsesor: notificacionDe(row),
     canalOrigen: row.canalOrigen,
     fuenteAlta: row.fuenteAlta,
     tags: row.tags.map((t) => t.tag.nombre),
@@ -267,6 +290,23 @@ function fuenteDe(
     pasoGuion: conv?.pasoGuion ?? null,
     ultimoContactoEn: ctx.ultimoContactoEn,
     estadoAtencion: ctx.estadoAtencion,
+  };
+}
+
+function notificacionDe(row: ClienteListRow): NotificacionAsesor | null {
+  if (!row.asesorAsignadoId) return null;
+  const aviso = (row.asignaciones ?? []).find(
+    (item) => item.usuarioDestinoId === row.asesorAsignadoId,
+  );
+  const crudo = aviso?.notificacionEstado ?? null;
+  const estado =
+    crudo && ESTADOS_AVISO.has(crudo)
+      ? (crudo as EstadoNotificacionAsesor)
+      : null;
+  return {
+    estado,
+    detalle: aviso?.notificacionDetalle ?? null,
+    en: aviso?.notificacionEn?.toISOString() ?? null,
   };
 }
 

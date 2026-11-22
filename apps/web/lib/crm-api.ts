@@ -98,6 +98,29 @@ export async function replaceTagsCliente(
   return json.data;
 }
 
+export async function reasignarAsesor(
+  oportunidadId: string,
+  asesorId: string,
+): Promise<void> {
+  const res = await apiFetch("/asignaciones", {
+    method: "POST",
+    body: JSON.stringify({
+      oportunidadId,
+      asesorId,
+      motivo: "reasignacion_manual",
+    }),
+  });
+  await readJson(res);
+}
+
+export async function reenviarAvisoAsesor(oportunidadId: string): Promise<void> {
+  const res = await apiFetch("/asignaciones/aviso", {
+    method: "POST",
+    body: JSON.stringify({ oportunidadId }),
+  });
+  await readJson(res);
+}
+
 export async function deleteCliente(id: string): Promise<void> {
   const res = await apiFetch(`/clientes/${id}`, { method: "DELETE" });
   await readJson(res);

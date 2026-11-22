@@ -16,6 +16,18 @@ export interface AvisoCorreo {
   sandbox?: boolean;
 }
 
+export type EstadoAvisoAsignacion =
+  | "enviada"
+  | "fallida"
+  | "sin_correo"
+  | "sin_config"
+  | "omitida";
+
+export interface ResultadoAvisoAsignacion {
+  estado: EstadoAvisoAsignacion;
+  detalle: string | null;
+}
+
 const MOTIVOS: Record<string, string> = {
   solicitud_usuario: "Pidió hablar con un asesor",
   rerank_bajo: "La respuesta automática no fue suficiente",
@@ -185,16 +197,23 @@ export class AsesorAlertService {
     conversacionId: string;
     asesorId: string;
     clienteId: string | null;
-  }): Promise<void> {
+    forzar?: boolean;
+  }): Promise<ResultadoAvisoAsignacion> {
     const clave = `asignacion:${input.conversacionId}:${input.asesorId}`;
-    if (this.yaEnviado(clave)) return;
-    if (!this.prisma) return;
+    if (!input.forzar && this.yaEnviado(clave)) {
+      return { estado: "omitida", detalle: "El aviso ya se había enviado" };
+    }
+    if (!this.prisma) {
+      return { estado: "fallida", detalle: "Sin base de datos" };
+    }
     const usuario = await this.prisma.usuario.findFirst({
       where: { id: input.asesorId, activo: true },
       select: { email: true },
     });
     const email = limpiaEmail(usuario?.email);
-    if (!email) return;
+    if (!email) {
+      return { estado: "sin_correo", detalle: "El asesor no tiene correo" };
+    }
     const conv = await this.ficha(input.conversacionId);
     const cuerpo = armarCuerpo({
       nombre: conv ? nombreProspecto(conv) : "un prospecto",
@@ -203,14 +222,25 @@ export class AsesorAlertService {
       motivo: "calificado",
       enlace: enlaceBandeja(input.clienteId ?? conv?.cliente.id ?? ""),
     });
+    const idempotencyKey = input.forzar ? `${clave}:${Date.now()}` : clave;
     const ok = await this.mailer.send({
       to: [email],
       subject: `Lead asignado: ${cuerpo.nombreCorto}`,
       html: cuerpo.html,
       text: cuerpo.text,
-      idempotencyKey: clave,
+      idempotencyKey,
     });
-    if (ok.ok) this.marcar(clave);
+    if (!ok.ok) {
+      if (ok.motivo === "sin_config") {
+        return {
+          estado: "sin_config",
+          detalle: "El correo de avisos no está configurado",
+        };
+      }
+      return { estado: "fallida", detalle: "El correo no se pudo enviar" };
+    }
+    this.marcar(clave);
+    return { estado: "enviada", detalle: null };
   }
 
   /** Cola sin dueño: coordinadores de la sede, nunca el equipo completo. */
