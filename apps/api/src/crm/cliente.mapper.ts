@@ -32,8 +32,13 @@ type MensajePreview = {
 
 type ConversacionListRow = Conversacion & { mensajes?: MensajePreview[] };
 
+/**
+ * Fila de `asignaciones` que alimenta el aviso al asesor.
+ * `usuarioDestinoId` es nullable en el schema: al borrar un asesor la fila de
+ * historial se conserva con el destino en null (onDelete: SetNull).
+ */
 type AvisoAsignacionRow = {
-  usuarioDestinoId: string;
+  usuarioDestinoId: string | null;
   notificacionEstado: string | null;
   notificacionDetalle: string | null;
   notificacionEn: Date | null;
