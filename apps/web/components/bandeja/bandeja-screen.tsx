@@ -9,6 +9,7 @@ import { NotasCompactas } from "@/components/bandeja/notas-compactas";
 import { PanelEdgeToggle, PanelRail } from "@/components/bandeja/panel-edge-toggle";
 import { useBandejaPaneles } from "@/components/bandeja/use-bandeja-paneles";
 import { useAuth } from "@/lib/auth-context";
+import { contextoPlantillasBandeja } from "@/lib/plantillas-bandeja";
 import {
   actualizarBrief,
   devolverABot,
@@ -23,7 +24,12 @@ import {
   patchCliente,
   patchOportunidad,
 } from "@/lib/crm-api";
-import type { ActualizarOportunidadRequest, HistorialItemDto, OrdenBandeja } from "@tres-cielos/shared";
+import type {
+  ActualizarOportunidadRequest,
+  HistorialItemDto,
+  OrdenBandeja,
+  PlantillaBandejaContexto,
+} from "@tres-cielos/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { usePanelRealtime } from "@/lib/use-panel-realtime";
@@ -130,6 +136,13 @@ export function BandejaScreen() {
   const cliente = detalle.data ?? null;
   const conv = cliente?.conversaciones[0] ?? null;
   const oportunidad = cliente?.oportunidades[0] ?? null;
+  const plantillas =
+    cliente && user
+      ? ({
+          ...contextoPlantillasBandeja({ cliente, conv }),
+          nombreAsesor: user.nombre,
+        } satisfies PlantillaBandejaContexto)
+      : null;
 
   function refreshCliente() {
     return Promise.all([
@@ -329,6 +342,7 @@ export function BandejaScreen() {
                   userId={user?.id}
                   sending={envio.isPending}
                   error={envio.error}
+                  plantillas={plantillas}
                   onSend={(payload) => envio.mutate(payload)}
                 />
               ) : null

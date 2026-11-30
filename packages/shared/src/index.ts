@@ -10,4 +10,5 @@ export * from "./guion-public-url";
 export * from "./guion-paquete-media";
 export * from "./whatsapp-content";
 export * from "./bandeja-media";
+export * from "./plantillas-bandeja";
 export * from "./seguimiento";
