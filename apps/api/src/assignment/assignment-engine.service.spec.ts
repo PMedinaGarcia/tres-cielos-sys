@@ -33,7 +33,7 @@ describe("AssignmentEngine", () => {
     expect(await engine.asignar({ oportunidadId: "opp-1", disparador: "calificado" })).toBeNull();
   });
 
-  it("conserva al due�o activo en un handoff", async () => {
+  it("conserva al dueño activo en un handoff", async () => {
     process.env.DATABASE_URL = "postgresql://test";
     const opp = oportunidad({
       asesorAsignadoId: "ana",
@@ -476,9 +476,93 @@ function miembroConNombre(id: string, nombre: string, sinContactar: number) {
       rol: "asesor",
       activo: true,
       disponible: true,
-      especialidades: [],
-      horarios: [],
+      especialidades: [] as Array<{ tipoEvento: string }>,
+      horarios: [] as Array<{ diaSemana: number; inicioMinutos: number; finMinutos: number }>,
     },
     sinContactar,
   };
 }
+
+describe("AssignmentEngine — recomendación y disponibilidad", () => {
+  const prevDb = process.env.DATABASE_URL;
+  const SEDE_A = "sede-tequesquitengo";
+
+  beforeEach(() => {
+    process.env.DATABASE_URL = "postgresql://test";
+  });
+
+  afterEach(() => {
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+  });
+
+  function prismaBase(miembros: unknown[]) {
+    return {
+      oportunidad: {
+        findFirst: jest.fn(async () => ({
+          id: "opp-1",
+          clienteId: "cli-1",
+          tipoEvento: "boda",
+          asesorAsignadoId: null,
+          cliente: { id: "cli-1", sedeInteresId: SEDE_A, asesorAsignadoId: null },
+        })),
+        groupBy: jest.fn(async () => []),
+        findMany: jest.fn(async () => []),
+      },
+      sede: {
+        findUnique: jest.fn(async () => ({
+          id: SEDE_A,
+          zonaHoraria: "America/Mexico_City",
+        })),
+      },
+      politicaAsignacion: {
+        findUnique: jest.fn(async () => ({
+          sedeId: SEDE_A,
+          topeSinContactar: 8,
+          topeAbiertas: 40,
+          topeNuevosDia: null,
+          slaMinutos: 30,
+          slaReasignar: false,
+          preferirEspecialidad: false,
+        })),
+      },
+      usuarioSede: { findMany: jest.fn(async () => miembros) },
+      asignacion: { groupBy: jest.fn(async () => []) },
+    };
+  }
+
+  const actor = {
+    userId: "coord",
+    email: "c@x.mx",
+    name: "Coord",
+    role: "coordinador" as const,
+    sedeIds: [SEDE_A],
+    orgId: "org",
+    flags: { activo: true, disponible: true },
+  };
+
+  it("no recomienda a un asesor no disponible, pero lo deja elegible", async () => {
+    const prisma = prismaBase([
+      { ...miembroConNombre("pao", "Paola", 0), usuario: { ...miembroConNombre("pao", "Paola", 0).usuario, disponible: false } },
+      miembroConNombre("ana", "Ana", 3),
+    ]);
+    const engine = new AssignmentEngine(prisma as never);
+    const res = await engine.candidatos(actor, { clienteId: "cli-1" });
+    expect(res.recomendadoId).toBe("ana");
+    const pao = res.candidatos.find((c) => c.asesorId === "pao")!;
+    expect(pao.esRecomendado).toBe(false);
+    expect(pao.disponible).toBe(false);
+    // Sigue siendo elegible: el coordinador puede asignarle a mano.
+    expect(pao.elegible).toBe(true);
+  });
+
+  it("sin nadie disponible explica por qué no hay recomendación", async () => {
+    const prisma = prismaBase([
+      { ...miembroConNombre("pao", "Paola", 0), usuario: { ...miembroConNombre("pao", "Paola", 0).usuario, disponible: false } },
+    ]);
+    const engine = new AssignmentEngine(prisma as never);
+    const res = await engine.candidatos(actor, { clienteId: "cli-1" });
+    expect(res.recomendadoId).toBeNull();
+    expect(res.motivoRecomendacion).toContain("Ningún asesor disponible");
+  });
+});

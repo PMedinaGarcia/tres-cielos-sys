@@ -14,7 +14,7 @@ import { AsesorAlertService } from "../notifications/asesor-alert.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { PanelRealtimeService } from "../panel-realtime/panel-realtime.service";
-import { elegirAsesor, type DecisionAsignacion } from "./elegir-asesor";
+import { descartar, elegirAsesor, type DecisionAsignacion } from "./elegir-asesor";
 import { dentroDeHorario, inicioDelDia } from "./reloj-sede";
 
 const BARRIDO_MS = 30_000;
@@ -58,8 +58,8 @@ type Tx = Prisma.TransactionClient;
 const ETAPAS_CERRADAS = ["ganado", "perdido"] as const;
 
 /**
- * �nico escritor del due�o comercial.
- * Un advisory lock por sede evita que dos r�plicas elijan al mismo asesor.
+ * Único escritor del dueño comercial.
+ * Un advisory lock por sede evita que dos réplicas elijan al mismo asesor.
  */
 @Injectable()
 export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
@@ -175,7 +175,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Quita el due�o vigente y deja el lead visible como "sin asignar". */
+  /** Quita el dueño vigente y deja el lead visible como "sin asignar". */
   async soltar(
     actor: PanelUser,
     input: { clienteId?: string; oportunidadId?: string; motivo?: string },
@@ -257,8 +257,8 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Picker de asignaci�n manual: misma foto de carga que usa el motor,
-   * para que la recomendaci�n de la UI sea la que aplicar�a el sistema.
+   * Picker de asignación manual: misma foto de carga que usa el motor,
+   * para que la recomendación de la UI sea la que aplicaría el sistema.
    */
   async candidatos(
     actor: PanelUser,
@@ -342,36 +342,64 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
       this.contarPorAsesor(ids, {
         etapa: { notIn: [...ETAPAS_CERRADAS] },
         listoParaCotizar: true,
-        etapaCotizacion: { in: ["listo_para_cotizar", "explorando", "perfilando"] },
+        etapaCotizacion: {
+          notIn: ["propuesta_enviada", "negociacion", "ganado", "perdido"],
+        },
       }),
       this.contarFueraDeSla(ids, ahora),
     ]);
     const nuevosDe = await this.contarNuevosHoy(ids, desde);
 
-    const decision = elegirAsesor({
+    // El reparto automático exige `disponible`; la recomendación manual lo
+    // respeta, pero el coordinador puede asignar a alguien no disponible.
+    const disponibles = new Set(
+      asesores.filter((m) => m.usuario.disponible).map((m) => m.usuarioId),
+    );
+    const recomendacion = elegirAsesor({
       tipoEvento: lead.tipoEvento,
       preferirEspecialidad: politica.preferirEspecialidad,
       excluirId: null,
-      candidatos: asesores.map((m) => ({
-        id: m.usuarioId,
-        peso: Number(m.peso) || 1,
-        sinContactar: sinContactar.get(m.usuarioId) ?? 0,
-        abiertas: abiertas.get(m.usuarioId) ?? 0,
-        nuevosHoy: nuevosDe.get(m.usuarioId) ?? 0,
-        ultimoAsignadoEn: m.ultimoAsignadoEn,
-        topeSinContactar: m.topeSinContactarOverride ?? politica.topeSinContactar,
-        topeAbiertas: m.topeAbiertasOverride ?? politica.topeAbiertas,
-        topeNuevosDia: politica.topeNuevosDia,
-        especialidades: m.usuario.especialidades.map((e) => e.tipoEvento),
-        dentroDeHorario: dentroDeHorario(m.usuario.horarios, ahora, zona),
-      })),
+      candidatos: asesores
+        .filter((m) => disponibles.has(m.usuarioId))
+        .map((m) => ({
+          id: m.usuarioId,
+          peso: Number(m.peso) || 1,
+          sinContactar: sinContactar.get(m.usuarioId) ?? 0,
+          abiertas: abiertas.get(m.usuarioId) ?? 0,
+          nuevosHoy: nuevosDe.get(m.usuarioId) ?? 0,
+          ultimoAsignadoEn: m.ultimoAsignadoEn,
+          topeSinContactar: m.topeSinContactarOverride ?? politica.topeSinContactar,
+          topeAbiertas: m.topeAbiertasOverride ?? politica.topeAbiertas,
+          topeNuevosDia: politica.topeNuevosDia,
+          especialidades: m.usuario.especialidades.map((e) => e.tipoEvento),
+          dentroDeHorario: dentroDeHorario(m.usuario.horarios, ahora, zona),
+        })),
     });
     const descartes = new Map(
-      decision.explicacion.candidatos.map((c) => [c.id, c] as const),
+      recomendacion.explicacion.candidatos.map((c) => [c.id, c] as const),
     );
+    const cargaDe = (m: (typeof asesores)[number]) => ({
+      id: m.usuarioId,
+      peso: Number(m.peso) || 1,
+      sinContactar: sinContactar.get(m.usuarioId) ?? 0,
+      abiertas: abiertas.get(m.usuarioId) ?? 0,
+      nuevosHoy: nuevosDe.get(m.usuarioId) ?? 0,
+      ultimoAsignadoEn: m.ultimoAsignadoEn,
+      topeSinContactar: m.topeSinContactarOverride ?? politica.topeSinContactar,
+      topeAbiertas: m.topeAbiertasOverride ?? politica.topeAbiertas,
+      topeNuevosDia: politica.topeNuevosDia,
+      especialidades: m.usuario.especialidades.map((e) => e.tipoEvento),
+      dentroDeHorario: dentroDeHorario(m.usuario.horarios, ahora, zona),
+    });
     const filas = asesores.map((m) => {
       const expl = descartes.get(m.usuarioId);
-      const descarte = expl?.descarte ?? null;
+      // Quien quedó fuera de la recomendación (no disponible) se evalúa aquí
+      // para que el coordinador vea por qué y aun así pueda elegirlo.
+      // Disponibilidad no bloquea la asignación manual: solo explica por qué
+      // el motor no lo recomendaría. Los topes y el horario sí bloquean.
+      const motivoDescarte = expl
+        ? (expl.descarte ?? null)
+        : descartar(cargaDe(m), null);
       return {
         asesorId: m.usuarioId,
         nombre: m.usuario.nombre,
@@ -385,10 +413,10 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         fueraDeSla: enSla.get(m.usuarioId) ?? 0,
         peso: Number(m.peso) || 1,
         especialidades: m.usuario.especialidades.map((e) => e.tipoEvento),
-        elegible: expl?.elegible ?? false,
-        descarte,
+        elegible: motivoDescarte == null,
+        descarte: motivoDescarte,
         esActual: lead.asesorAsignadoId === m.usuarioId,
-        esRecomendado: decision.elegidoId === m.usuarioId,
+        esRecomendado: recomendacion.elegidoId === m.usuarioId,
       };
     });
     filas.sort((a, b) => {
@@ -512,13 +540,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         },
       },
     });
-    if (!opp) {
-      throw new NotFoundException(
-        clienteId && !oportunidadId
-          ? "OPORTUNIDAD_NOT_FOUND"
-          : "OPORTUNIDAD_NOT_FOUND",
-      );
-    }
+    if (!opp) throw new NotFoundException("OPORTUNIDAD_NOT_FOUND");
     const sede = opp.cliente.sedeInteresId ?? null;
     if (actor.sedeIds.length && sede && !actor.sedeIds.includes(sede)) {
       throw new NotFoundException("OPORTUNIDAD_NOT_FOUND");
@@ -891,7 +913,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         actorUsuarioId: input.actorUsuarioId ?? null,
         motivo: input.motivo ?? "reasignacion_manual",
         explicacion: { manual: true },
-        // Asignar a mano tambi�n arranca la ventana de contacto humano.
+        // Asignar a mano también arranca la ventana de contacto humano.
         slaMinutos: await this.minutosSla(
           tx,
           sede.id,
@@ -1365,19 +1387,28 @@ function motivoRecomendacion(fila: {
 }): string {
   const carga =
     fila.peso === 1
-      ? `${fila.sinContactar} sin contactar � ${fila.abiertas} abiertas`
-      : `${fila.sinContactar} sin contactar � ${fila.abiertas} abiertas � peso ${fila.peso}`;
+      ? `${fila.sinContactar} sin contactar · ${fila.abiertas} abiertas`
+      : `${fila.sinContactar} sin contactar · ${fila.abiertas} abiertas · peso ${fila.peso}`;
   return `Menor carga: ${carga}`;
 }
 
 function motivoSinRecomendacion(
-  filas: Array<{ elegible: boolean; descarte: string | null; recibeAsignacion: boolean }>,
+  filas: Array<{
+    elegible: boolean;
+    descarte: string | null;
+    recibeAsignacion: boolean;
+    disponible: boolean;
+  }>,
 ): string | null {
   if (filas.length === 0) return "No hay asesores en la sede de este lead.";
-  if (filas.some((f) => !f.recibeAsignacion)) {
-    return "Ning�n asesor elegible ahora: revisa topes y horarios.";
+  const disponibles = filas.filter((f) => f.disponible);
+  if (disponibles.length === 0) {
+    return "Ningún asesor disponible: puedes asignar a mano.";
   }
-  return "Todos los asesores est�n en su tope o fuera de horario.";
+  if (disponibles.every((f) => !f.elegible)) {
+    return "Todos los asesores disponibles están en su tope o fuera de horario.";
+  }
+  return "Sin recomendación del motor: elige un asesor.";
 }
 
 function omitido(

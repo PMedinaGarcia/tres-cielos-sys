@@ -1,5 +1,6 @@
 "use client";
 
+import { AsignarLead } from "@/components/bandeja/asignar-lead";
 import {
   TIPO_HECHO_LABEL,
   displayName,
@@ -9,6 +10,7 @@ import type {
   ClienteDetail,
   ConversacionResumenDto,
   HistorialItemDto,
+  PrioridadHilo,
   TipoInteraccion,
 } from "@tres-cielos/shared";
 import type { ReactNode } from "react";
@@ -29,6 +31,9 @@ type Props = {
   items: HistorialItemDto[];
   loading: boolean;
   userId?: string;
+  /** Coordinador/admin: muestra dueño y permite reasignar desde el hilo. */
+  puedeAsignar?: boolean;
+  onAsignado?: (mensaje: string) => void;
   onBack: () => void;
   onDatos: () => void;
   onTomar: () => void;
@@ -42,6 +47,8 @@ export function Hilo({
   items,
   loading,
   userId,
+  puedeAsignar = false,
+  onAsignado,
   onBack,
   onDatos,
   onTomar,
@@ -73,56 +80,92 @@ export function Hilo({
   const puedeTomar = conv != null && conv.estadoBot !== "humano" && !ajeno(conv, userId);
   const puedeDevolver =
     conv != null && conv.estadoBot === "humano" && !ajeno(conv, userId);
+  const senal = cliente.prioridad ? senalDe(cliente.prioridad) : null;
+  const nombreCliente = displayName(cliente.nombre);
 
   return (
     <section className="glass flex h-full min-h-0 flex-col overflow-hidden rounded-glass">
-      <header className="flex items-start gap-2 border-b border-white/50 px-3 py-2.5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-0.5 rounded-lg px-2 py-1 text-xs text-teal lg:hidden"
-        >
-          ?
-        </button>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-lg leading-tight text-ink">
-            {displayName(cliente.nombre)}
-          </h2>
-          <p className="truncate text-[11px] text-ink/50">
-            {cliente.telefono ?? "sin teléfono"}
-            {conv?.canal ? ` · ${conv.canal}` : ""}
-          </p>
-          <p className={`mt-1 text-[11px] ${estado.clase}`}>{estado.label}</p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
+      <header className="border-b border-white/50 px-3 py-2.5">
+        <div className="flex items-start gap-2">
           <button
             type="button"
-            onClick={onDatos}
-            className="rounded-lg px-2 py-1 text-[11px] text-teal xl:hidden"
+            onClick={onBack}
+            className="mt-0.5 rounded-lg px-2 py-1 text-xs text-teal lg:hidden"
           >
-            Datos
+            ‹
           </button>
-          {puedeTomar ? (
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="truncate font-display text-lg leading-tight text-ink">
+                {nombreCliente}
+              </h2>
+              {senal ? (
+                <span
+                  title={cliente.prioridad?.motivo}
+                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide ring-1 ${senal.badge}`}
+                >
+                  {senal.etiqueta}
+                </span>
+              ) : null}
+            </div>
+            <p className="truncate text-[11px] text-ink/50">
+              {cliente.telefono ?? "sin teléfono"}
+              {conv?.canal ? ` · ${conv.canal}` : ""}
+            </p>
+            <p className={`mt-0.5 text-[11px] ${estado.clase}`}>{estado.label}</p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
             <button
               type="button"
-              disabled={busy}
-              onClick={onTomar}
-              className="rounded-lg border border-teal/30 px-2 py-1 text-[11px] text-teal disabled:opacity-40"
+              onClick={onDatos}
+              className="rounded-lg px-2 py-1 text-[11px] text-teal xl:hidden"
             >
-              Silenciar bot
+              Datos
             </button>
-          ) : null}
-          {puedeDevolver ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDevolver}
-              className="rounded-lg px-2 py-1 text-[11px] text-ink/50 disabled:opacity-40"
-            >
-              Devolver al bot
-            </button>
-          ) : null}
+            {puedeTomar ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onTomar}
+                className="rounded-lg border border-teal/30 px-2 py-1 text-[11px] text-teal disabled:opacity-40"
+              >
+                Silenciar bot
+              </button>
+            ) : null}
+            {puedeDevolver ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onDevolver}
+                className="rounded-lg px-2 py-1 text-[11px] text-ink/50 disabled:opacity-40"
+              >
+                Devolver al bot
+              </button>
+            ) : null}
+          </div>
         </div>
+
+        {puedeAsignar ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-medium uppercase tracking-wide text-ink/35">
+              Dueño
+            </span>
+            <AsignarLead
+              clienteId={cliente.id}
+              oportunidadId={cliente.oportunidadId}
+              nombreCliente={nombreCliente}
+              duenoNombre={cliente.asesorAsignadoNombre ?? null}
+              align="left"
+              onDone={onAsignado}
+              triggerClassName="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium text-ink/70 ring-1 ring-white/80 transition hover:bg-white hover:text-teal"
+            >
+              {cliente.asesorAsignadoNombre ?? "Sin asignar"}
+              <span className="ml-1 text-[10px] text-teal">
+                {cliente.asesorAsignadoNombre ? "Cambiar" : "Asignar"}
+              </span>
+            </AsignarLead>
+          </div>
+        ) : null}
       </header>
       <div ref={scroller} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
         {loading && visible.length === 0 ? (
@@ -265,4 +308,32 @@ function slaDe(iso: string | null | undefined): string | null {
   if (ms <= 0) return "fuera de ventana";
   const min = Math.max(1, Math.round(ms / 60_000));
   return `${min} min`;
+}
+
+/**
+ * El servidor decide la prioridad; aquí solo se elige el tono y, cuando hay
+ * ventana de SLA, se cuenta hacia atrás para que el reloj no se congele.
+ */
+function senalDe(p: PrioridadHilo): { etiqueta: string; badge: string } {
+  const etiqueta =
+    p.slaEstado !== "sin_sla" && p.slaVenceEn ? etiquetaSla(p.slaVenceEn) : p.etiqueta;
+  const badge =
+    p.nivel === "critica"
+      ? "bg-red-50 text-red-800 ring-red-100"
+      : p.nivel === "alta"
+        ? "bg-amber-50 text-amber-900 ring-amber-100"
+        : p.nivel === "media"
+          ? "bg-teal/[0.08] text-teal ring-teal/15"
+          : "bg-white/70 text-ink/55 ring-white/80";
+  return { etiqueta, badge };
+}
+
+function etiquetaSla(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(ms)) return "SLA";
+  if (ms <= 0) {
+    const min = Math.max(1, Math.round(-ms / 60_000));
+    return `SLA vencido ${min} min`;
+  }
+  return `SLA ${Math.max(1, Math.round(ms / 60_000))} min`;
 }
