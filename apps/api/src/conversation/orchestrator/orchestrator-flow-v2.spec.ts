@@ -25,8 +25,8 @@ import {
 } from "../script/script-v2.copy";
 import { fichaPaquetePorSku } from "./commercial-faq.copy";
 import {
-  REINICIAR_FLUJO_LINEA,
   REINICIAR_FLUJO_PAYLOAD,
+  REINICIO_PRUEBA_CUERPO,
   SKU_PAQUETE_ESTANDAR,
 } from "@tres-cielos/shared";
 import type { PrismaService } from "../../prisma/prisma.service";
@@ -404,8 +404,9 @@ describe("Orchestrator v2 (V2.8)", () => {
     });
     expect(cierre.ruta).toBe("handoff");
     expect(cierre.textoRespuesta).toContain(COPY_PISO_VISITA);
-    expect(cierre.textoRespuesta).toContain(REINICIAR_FLUJO_LINEA);
-    expect(cierre.waContent?.buttons?.map((btn) => btn.id)).toContain(
+    expect(cierre.textoRespuesta).toContain(REINICIO_PRUEBA_CUERPO);
+    expect(cierre.waFollowUp?.templateId).toBe("canal.reinicio_prueba");
+    expect(cierre.waFollowUp?.buttons?.map((btn) => btn.id)).toContain(
       REINICIAR_FLUJO_PAYLOAD,
     );
 

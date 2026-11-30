@@ -168,6 +168,8 @@ export interface TurnResponse {
   reasoningTraceId?: string | null;
   reasoningTrace?: import("@tres-cielos/shared").ReasoningTrace | null;
   waContent?: import("@tres-cielos/shared").WaContent | null;
+  /** Segundo mensaje de WhatsApp. En el cierre de prueba, la plantilla Continuar / Esperar. */
+  waFollowUp?: import("@tres-cielos/shared").WaContent | null;
 }
 
 export interface ConversacionState {

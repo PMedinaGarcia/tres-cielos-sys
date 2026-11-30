@@ -41,7 +41,9 @@ import {
   evaluarPedidoCotizacion,
   harvestCamposLexical,
   isFraseInteresCotizar,
+  isEsperaCierre,
   isReinicioGuion,
+  isReinicioPrueba,
   isGuionCompleto,
   isPerfilListo,
   isRecotizarPorSlots,
@@ -85,6 +87,7 @@ import {
   copyV2Handoff,
 } from "../script/script-v2.copy";
 import {
+  COPY_REINICIO_ESPERAR,
   COPY_V4_HANDOFF_EJECUTIVO,
   COPY_V4_HANDOFF_VISITA,
   COPY_V4_PRESUPUESTO_CIERRE,
@@ -278,11 +281,29 @@ export class OrchestratorService {
       await this.store.update(conv.id, { guionVersion: assigned });
     }
     const flow = this.flowOf(conv);
+    if (
+      isHiloTerminado(conv) &&
+      isEsperaCierre(inbound.texto ?? "", inbound.buttonPayload)
+    ) {
+      return this.finishReply({
+        conversacionId: conv.id,
+        oportunidadId: conv.oportunidadId,
+        texto: COPY_REINICIO_ESPERAR,
+        ruta: "safe",
+        mensajeEntranteId: msgIn.id,
+        pasoGuion: conv.pasoGuion,
+        motivoHandoff: conv.motivoHandoff,
+        estadoBot: conv.estadoBot,
+      });
+    }
     const reinicioExplicito =
       flow === "v4" &&
       conv.estadoBot === "escalado" &&
       isReinicioGuion(inbound.texto ?? "", inbound.buttonPayload);
-    const fieldReset = this.fieldTestReset() && isHiloTerminado(conv);
+    const fieldReset =
+      this.fieldTestReset() &&
+      isHiloTerminado(conv) &&
+      isReinicioPrueba(inbound.texto ?? "", inbound.buttonPayload);
     if (fieldReset || reinicioExplicito) {
       const pasoGuion = initialPasoGuion(flow);
       const campos: CamposCapturados = {

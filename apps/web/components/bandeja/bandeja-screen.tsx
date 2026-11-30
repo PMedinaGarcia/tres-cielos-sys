@@ -24,7 +24,12 @@ import {
   patchCliente,
   patchOportunidad,
 } from "@/lib/crm-api";
-import type { ActualizarOportunidadRequest, HistorialItemDto, PlantillaBandejaContexto } from "@tres-cielos/shared";
+import type {
+  ActualizarOportunidadRequest,
+  HistorialItemDto,
+  OrdenBandeja,
+  PlantillaBandejaContexto,
+} from "@tres-cielos/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { usePanelRealtime } from "@/lib/use-panel-realtime";
@@ -38,9 +43,12 @@ export function BandejaScreen() {
   const queryClient = useQueryClient();
   const clienteId = params.get("c") ?? "";
   const cola = params.get("cola") ?? "";
+  const ordenParam = params.get("orden");
+  const orden: OrdenBandeja = ordenParam === "recientes" ? "recientes" : "prioridad";
   const [q, setQ] = useState("");
   const [qDebounced, setQDebounced] = useState("");
   const [datos, setDatos] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const {
     hydrated,
     bandejaAbierta,
@@ -67,16 +75,23 @@ export function BandejaScreen() {
   }
 
   const lista = useQuery({
-    queryKey: ["bandeja", "clientes", cola, qDebounced],
+    queryKey: ["bandeja", "clientes", cola, qDebounced, orden],
     queryFn: () =>
       listClientes({
         q: qDebounced || undefined,
         cola: cola || undefined,
+        orden,
         page: 1,
         pageSize: 80,
       }),
     refetchInterval: false,
   });
+
+  useEffect(() => {
+    if (!aviso) return;
+    const timer = setTimeout(() => setAviso(null), 4000);
+    return () => clearTimeout(timer);
+  }, [aviso]);
 
   const detalle = useQuery({
     queryKey: ["bandeja", "cliente", clienteId],
@@ -249,11 +264,21 @@ export function BandejaScreen() {
   const mostrarBandejaRail = !bandejaAbierta;
   const mostrarDatosPanel = datosAbierto;
   const mostrarDatosRail = !datosAbierto;
+  const puedeAsignar = user?.rol === "coordinador" || user?.rol === "admin";
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-7.5rem)] max-w-[90rem] flex-col px-2 py-2 lg:h-[calc(100dvh-5.75rem)] lg:px-4 lg:py-3">
       {lista.error ? (
         <p className="mb-2 text-xs text-red-800">No se pudo cargar la bandeja.</p>
+      ) : null}
+      {aviso ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-5 z-50 mx-auto w-fit max-w-[92vw] animate-rise rounded-full bg-teal-dark px-4 py-2 text-center text-xs font-medium text-white shadow-glass-lg"
+        >
+          {aviso}
+        </p>
       ) : null}
       <div
         className="bandeja-layout bandeja-layout--datos"
@@ -278,10 +303,15 @@ export function BandejaScreen() {
             onQ={setQ}
             cola={cola}
             onCola={(next) => setParam({ cola: next || null })}
+            orden={orden}
+            onOrden={(next) => setParam({ orden: next === "prioridad" ? null : next })}
             rows={lista.data?.data ?? []}
             total={lista.data?.meta.total ?? 0}
+            conteos={lista.data?.meta.conteos}
             loading={lista.isLoading}
             selectedId={clienteId || null}
+            puedeAsignar={puedeAsignar}
+            onAsignado={setAviso}
             onSelect={(id) => {
               setDatos(false);
               setParam({ c: id });
@@ -295,6 +325,8 @@ export function BandejaScreen() {
             items={historial.data?.data ?? []}
             loading={Boolean(clienteId) && historial.isLoading}
             userId={user?.id}
+            puedeAsignar={puedeAsignar}
+            onAsignado={setAviso}
             busy={ocupado}
             onBack={() => setParam({ c: null })}
             onDatos={() => setDatos(true)}

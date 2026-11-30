@@ -1,7 +1,9 @@
 import {
-  REINICIAR_FLUJO_LINEA,
+  CONTINUAR_FLUJO_TITLE,
   REINICIAR_FLUJO_PAYLOAD,
-  REINICIAR_FLUJO_TITLE,
+  REINICIO_ESPERAR_PAYLOAD,
+  REINICIO_ESPERAR_TITLE,
+  REINICIO_PRUEBA_CUERPO,
   type WaButton,
   type WaContent,
   type WaDocument,
@@ -169,34 +171,25 @@ function composeGuionPaso(
 }
 
 export function appendReinicioPruebaLine(texto: string): string {
-  if (texto.includes(REINICIAR_FLUJO_LINEA)) return texto;
+  if (texto.includes(REINICIO_PRUEBA_CUERPO)) return texto;
   const body = texto.trim();
-  return body ? `${body}\n\n${REINICIAR_FLUJO_LINEA}` : REINICIAR_FLUJO_LINEA;
+  return body ? `${body}\n\n${REINICIO_PRUEBA_CUERPO}` : REINICIO_PRUEBA_CUERPO;
 }
 
-/** Cierre de prueba: botón de reinicio y, sin Content SID, el texto de sesión. */
-export function withReinicioPrueba(content: WaContent): WaContent {
-  const body = appendReinicioPruebaLine(content.body);
-  const button: WaButton = {
-    id: REINICIAR_FLUJO_PAYLOAD,
-    title: REINICIAR_FLUJO_TITLE,
-  };
-  if (content.kind === "list-picker") {
-    return { ...content, body };
-  }
-  const existing = content.buttons ?? [];
-  const buttons = existing.some((item) => item.id === button.id)
-    ? existing
-    : existing.length >= 3
-      ? existing
-      : [...existing, button];
-  return {
-    ...content,
-    kind: "quick-reply",
-    body,
-    buttons,
-    contentSid: undefined,
-  };
+/** El cuerpo comercial no lleva el texto de la plantilla: ese sale en el segundo mensaje. */
+export function textoSinReinicioPrueba(texto: string): string {
+  return texto
+    .replace(`\n\n${REINICIO_PRUEBA_CUERPO}`, "")
+    .replace(REINICIO_PRUEBA_CUERPO, "")
+    .trim();
+}
+
+/** Quick-reply fijo. Con Content SID, WhatsApp muestra Continuar y Esperar. */
+export function composeReinicioPrueba(): WaContent {
+  return quickReply("canal.reinicio_prueba", REINICIO_PRUEBA_CUERPO, [
+    { id: REINICIAR_FLUJO_PAYLOAD, title: CONTINUAR_FLUJO_TITLE },
+    { id: REINICIO_ESPERAR_PAYLOAD, title: REINICIO_ESPERAR_TITLE },
+  ]);
 }
 
 export function attachWaContent<
@@ -225,7 +218,7 @@ export function attachWaContent<
   | "images"
   | "nombre"
   | "reinicioPrueba"
-> & { waContent?: WaContent | null } {
+> & { waContent?: WaContent | null; waFollowUp?: WaContent | null } {
   const {
     document,
     documents,
@@ -241,7 +234,9 @@ export function attachWaContent<
   if (rest.waContent) return rest;
   if (rest.silencio || !rest.textoRespuesta) return rest;
   const composed = composeWaContent({
-    texto: rest.textoRespuesta,
+    texto: reinicioPrueba
+      ? textoSinReinicioPrueba(rest.textoRespuesta)
+      : rest.textoRespuesta,
     ruta: rest.ruta,
     pasoGuion: rest.pasoGuion,
     document,
@@ -256,7 +251,8 @@ export function attachWaContent<
   return {
     ...rest,
     textoRespuesta: appendReinicioPruebaLine(rest.textoRespuesta),
-    waContent: withReinicioPrueba(composed),
+    waContent: composed,
+    waFollowUp: composeReinicioPrueba(),
   };
 }
 

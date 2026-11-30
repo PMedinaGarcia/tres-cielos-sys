@@ -54,20 +54,23 @@ export class OutboundService {
         `Se omitieron ${requestedImages - deliveredImages} imágenes para no mostrar el nombre del archivo`,
       );
     }
-    if (
-      wa &&
-      (wa.kind === "list-picker" || wa.kind === "quick-reply") &&
-      !wa.contentSid
-    ) {
-      this.logger.warn(
-        `Twilio content SID missing for ${wa.templateId}; sending session text`,
-      );
+    for (const piece of [wa, message.waFollowUp]) {
+      if (
+        piece &&
+        (piece.kind === "list-picker" || piece.kind === "quick-reply") &&
+        !piece.contentSid
+      ) {
+        this.logger.warn(
+          `Twilio content SID missing for ${piece.templateId}; sending session text`,
+        );
+      }
     }
     const forms = buildTwilioForms({
       from,
       to,
       texto: message.texto,
       wa,
+      followUp: message.waFollowUp,
       mediaFiles: message.mediaFiles,
     });
     if (forms.length === 0) {
@@ -131,6 +134,8 @@ export function buildTwilioForms(input: {
   to: string;
   texto: string;
   wa?: WaContent;
+  /** Plantilla que sale después del cierre y de los adjuntos. */
+  followUp?: WaContent;
   mediaFiles?: OutboundMediaFile[];
 }): TwilioForm[] {
   const { from, to, wa } = input;
@@ -195,7 +200,28 @@ export function buildTwilioForms(input: {
       forms.push(form);
     }
   }
+  if (input.followUp) {
+    forms.push(...contentForms(from, to, input.followUp));
+  }
   return forms;
+}
+
+/** Quick-reply o lista con SID; si no hay SID, el cuerpo como texto de sesión. */
+function contentForms(from: string, to: string, wa: WaContent): TwilioForm[] {
+  const interactive = wa.kind === "list-picker" || wa.kind === "quick-reply";
+  if (interactive && wa.contentSid) {
+    const form: TwilioForm = {
+      From: from,
+      To: to,
+      ContentSid: wa.contentSid,
+    };
+    if (wa.contentVariables && Object.keys(wa.contentVariables).length > 0) {
+      form.ContentVariables = JSON.stringify(wa.contentVariables);
+    }
+    return [form];
+  }
+  const body = wa.body.trim();
+  return body ? [{ From: from, To: to, Body: body }] : [];
 }
 
 /** La foto sale sin Body: ese campo es el pie, y WhatsApp lo rellena con el nombre. */

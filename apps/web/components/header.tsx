@@ -12,6 +12,7 @@ const links = [
   { href: "/catalogo", label: "Catálogo", shortLabel: "Catálogo" },
   { href: "/sandbox/chat", label: "Chat sandbox", shortLabel: "Chat" },
   { href: "/crm", label: "CRM", shortLabel: "CRM" },
+  { href: "/seguimiento", label: "Seguimiento", shortLabel: "Seguim." },
   { href: "/bandeja", label: "Bandeja", shortLabel: "Bandeja" },
 ] as const;
 

@@ -18,9 +18,28 @@ export const REINICIAR_FLUJO_TITLE = "Reiniciar prueba";
 /** Texto inbound canónico cuando llega el payload o la palabra clave. */
 export const REINICIAR_FLUJO_TEXTO = "REINICIAR";
 
-/** Línea que se agrega al cierre para que la prueba se pueda repetir por texto. */
+/** Título del botón que reabre el recorrido (máx. 20 caracteres). */
+export const CONTINUAR_FLUJO_TITLE = "Continuar";
+
+/**
+ * Cuerpo fijo de la plantilla `canal.reinicio_prueba`.
+ * También se guarda en la bandeja para que se vea la misma decisión.
+ */
+export const REINICIO_PRUEBA_CUERPO =
+  "Si quieres recorrer de nuevo las opciones, toca Continuar. Si prefieres esperar al ejecutivo, toca Esperar.";
+
+/** Línea histórica. El cierre ya no la manda: usa `REINICIO_PRUEBA_CUERPO`. */
 export const REINICIAR_FLUJO_LINEA =
   "Para volver a probar el flujo, responde REINICIAR.";
+
+/** El cliente se queda en el cierre, sin reiniciar el guion. */
+export const REINICIO_ESPERAR_PAYLOAD = "reinicio.esperar";
+
+/** Título de botón WhatsApp (máx. 20 caracteres). */
+export const REINICIO_ESPERAR_TITLE = "Esperar";
+
+/** Texto inbound canónico del botón Esperar. */
+export const REINICIO_ESPERAR_TEXTO = "Esperar";
 
 /** Quick-reply del handoff v4. El título cabe en el límite de 20 caracteres. */
 export const REINICIO_GUION_PAYLOAD = "flujo.reiniciar";

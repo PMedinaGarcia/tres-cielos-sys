@@ -139,6 +139,78 @@ describe("buildTwilioForms", () => {
     });
     expect(forms).toEqual([{ From: from, To: to, ContentSid: "HXretry" }]);
   });
+
+  it("la plantilla de cierre sale después del PDF", () => {
+    const forms = buildTwilioForms({
+      from,
+      to,
+      texto: "Perfecto, Ana. Un ejecutivo te contactará.",
+      wa: {
+        templateId: "canal.handoff_visita",
+        kind: "quick-reply",
+        body: "Perfecto, Ana. Un ejecutivo te contactará.",
+        contentSid: "HXvisita",
+        contentVariables: { "1": "Ana" },
+        buttons: [{ id: "flujo.reiniciar", title: "Volver al inicio" }],
+        document: {
+          filename: "Tarifas 2027 - Tres Cielos.pdf",
+          mime: "application/pdf",
+          url: "https://api.example/tarifas.pdf",
+        },
+      },
+      followUp: {
+        templateId: "canal.reinicio_prueba",
+        kind: "quick-reply",
+        body: "Si quieres recorrer de nuevo las opciones, toca Continuar.",
+        contentSid: "HXreinicio",
+        buttons: [
+          { id: "reiniciar_flujo", title: "Continuar" },
+          { id: "reinicio.esperar", title: "Esperar" },
+        ],
+      },
+    });
+    expect(forms).toEqual([
+      {
+        From: from,
+        To: to,
+        ContentSid: "HXvisita",
+        ContentVariables: JSON.stringify({ "1": "Ana" }),
+      },
+      {
+        From: from,
+        To: to,
+        MediaUrl: "https://api.example/tarifas.pdf",
+        Body: "Tarifas 2027 - Tres Cielos.pdf",
+      },
+      { From: from, To: to, ContentSid: "HXreinicio" },
+    ]);
+  });
+
+  it("sin Content SID la plantilla de cierre sale como texto", () => {
+    const forms = buildTwilioForms({
+      from,
+      to,
+      texto: "Gracias.",
+      wa: {
+        templateId: "canal.nutricion",
+        kind: "text",
+        body: "Gracias.",
+      },
+      followUp: {
+        templateId: "canal.reinicio_prueba",
+        kind: "quick-reply",
+        body: "Toca Continuar o Esperar.",
+        buttons: [
+          { id: "reiniciar_flujo", title: "Continuar" },
+          { id: "reinicio.esperar", title: "Esperar" },
+        ],
+      },
+    });
+    expect(forms).toEqual([
+      { From: from, To: to, Body: "Gracias." },
+      { From: from, To: to, Body: "Toca Continuar o Esperar." },
+    ]);
+  });
 });
 
 describe("OutboundService.send Twilio", () => {

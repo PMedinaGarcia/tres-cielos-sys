@@ -3,8 +3,10 @@ import type {
   ActualizarOportunidadRequest,
   ClienteDetail,
   ClienteListItem,
+  ConteosBandeja,
   CrearNotaClienteRequest,
   HistorialItemDto,
+  OrdenBandeja,
   OportunidadResumenDto,
   ReemplazarTagsRequest,
 } from "@tres-cielos/shared";
@@ -14,17 +16,21 @@ export interface PageMeta {
   page: number;
   pageSize: number;
   total: number;
+  ventana?: number;
+  conteos?: ConteosBandeja;
 }
 
 export async function listClientes(query: {
   q?: string;
   estadoAtencion?: string;
   sinAsignar?: boolean;
+  asesorId?: string;
   tag?: string;
   cola?: string;
   tipoEvento?: string;
   etapaCotizacion?: string;
   visitaEstado?: string;
+  orden?: OrdenBandeja;
   page?: number;
   pageSize?: number;
 }): Promise<{ data: ClienteListItem[]; meta: PageMeta }> {
@@ -32,8 +38,10 @@ export async function listClientes(query: {
   if (query.q) params.set("q", query.q);
   if (query.estadoAtencion) params.set("estadoAtencion", query.estadoAtencion);
   if (query.sinAsignar) params.set("sinAsignar", "true");
+  if (query.asesorId) params.set("asesorId", query.asesorId);
   if (query.tag) params.set("tag", query.tag);
   if (query.cola) params.set("cola", query.cola);
+  if (query.orden) params.set("orden", query.orden);
   if (query.tipoEvento) params.set("tipoEvento", query.tipoEvento);
   if (query.etapaCotizacion) params.set("etapaCotizacion", query.etapaCotizacion);
   if (query.visitaEstado) params.set("visitaEstado", query.visitaEstado);
@@ -96,6 +104,29 @@ export async function replaceTagsCliente(
   });
   const json = await readJson<{ data: ClienteDetail }>(res);
   return json.data;
+}
+
+export async function reasignarAsesor(
+  oportunidadId: string,
+  asesorId: string,
+): Promise<void> {
+  const res = await apiFetch("/asignaciones", {
+    method: "POST",
+    body: JSON.stringify({
+      oportunidadId,
+      asesorId,
+      motivo: "reasignacion_manual",
+    }),
+  });
+  await readJson(res);
+}
+
+export async function reenviarAvisoAsesor(oportunidadId: string): Promise<void> {
+  const res = await apiFetch("/asignaciones/aviso", {
+    method: "POST",
+    body: JSON.stringify({ oportunidadId }),
+  });
+  await readJson(res);
 }
 
 export async function deleteCliente(id: string): Promise<void> {

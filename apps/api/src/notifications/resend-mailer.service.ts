@@ -12,19 +12,23 @@ export interface CorreoSaliente {
   idempotencyKey: string;
 }
 
+export type CorreoResultado =
+  | { ok: true }
+  | { ok: false; motivo: "sin_config" | "rechazado" | "error" };
+
 /**
- * Envío transaccional. Sin RESEND_API_KEY no hace nada:
+ * EnvÃ­o transaccional. Sin RESEND_API_KEY no hace nada:
  * el webhook de WhatsApp no debe depender del correo.
  */
 @Injectable()
 export class ResendMailerService {
   private readonly logger = new Logger(ResendMailerService.name);
 
-  async send(input: CorreoSaliente): Promise<{ ok: boolean }> {
+  async send(input: CorreoSaliente): Promise<CorreoResultado> {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey) {
-      this.logger.warn("RESEND_API_KEY ausente; el aviso por correo no se envió");
-      return { ok: false };
+      this.logger.warn("RESEND_API_KEY ausente; el aviso por correo no se enviÃ³");
+      return { ok: false, motivo: "sin_config" };
     }
     const from = process.env.RESEND_FROM?.trim() || RESEND_FROM_DEFAULT;
     try {
@@ -41,15 +45,15 @@ export class ResendMailerService {
         { idempotencyKey: input.idempotencyKey },
       );
       if (error) {
-        this.logger.error(`Resend rechazó el aviso: ${error.message}`);
-        return { ok: false };
+        this.logger.error(`Resend rechazÃ³ el aviso: ${error.message}`);
+        return { ok: false, motivo: "rechazado" };
       }
       return { ok: true };
     } catch (err) {
       this.logger.error(
         `No se pudo enviar el aviso: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return { ok: false };
+      return { ok: false, motivo: "error" };
     }
   }
 }

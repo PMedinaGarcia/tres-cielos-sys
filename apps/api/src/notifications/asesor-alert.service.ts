@@ -16,27 +16,39 @@ export interface AvisoCorreo {
   sandbox?: boolean;
 }
 
+export type EstadoAvisoAsignacion =
+  | "enviada"
+  | "fallida"
+  | "sin_correo"
+  | "sin_config"
+  | "omitida";
+
+export interface ResultadoAvisoAsignacion {
+  estado: EstadoAvisoAsignacion;
+  detalle: string | null;
+}
+
 const MOTIVOS: Record<string, string> = {
-  solicitud_usuario: "PidiÛ hablar con un asesor",
-  rerank_bajo: "La respuesta autom·tica no fue suficiente",
-  sin_catalogo: "No hay paquete en cat·logo",
-  sin_cita_rag: "No hay informaciÛn para responder",
-  conflicto: "Conflicto en la conversaciÛn",
+  solicitud_usuario: "Pidi√≥ hablar con un asesor",
+  rerank_bajo: "La respuesta autom√°tica no fue suficiente",
+  sin_catalogo: "No hay paquete en cat√°logo",
+  sin_cita_rag: "No hay informaci√≥n para responder",
+  conflicto: "Conflicto en la conversaci√≥n",
   queja: "Queja",
-  descuento_fuera_catalogo: "PidiÛ un descuento fuera de cat·logo",
-  sede_no_cubierta: "La sede no est· cubierta",
-  ambiguedad: "La solicitud no quedÛ clara",
-  adjunto_no_soportado: "EnviÛ un archivo que no podemos leer",
-  material_ocr_tarifas: "EnviÛ material de tarifas",
-  proveedor_ia: "Fallo tÈcnico del asistente",
-  cupo_ia: "Se alcanzÛ el lÌmite de uso",
-  otro: "Requiere atenciÛn",
-  calificado: "El lead quedÛ calificado",
-  listo_para_cotizar: "El lead est· listo para cotizar",
+  descuento_fuera_catalogo: "Pidi√≥ un descuento fuera de cat√°logo",
+  sede_no_cubierta: "La sede no est√° cubierta",
+  ambiguedad: "La solicitud no qued√≥ clara",
+  adjunto_no_soportado: "Envi√≥ un archivo que no podemos leer",
+  material_ocr_tarifas: "Envi√≥ material de tarifas",
+  proveedor_ia: "Fallo t√©cnico del asistente",
+  cupo_ia: "Se alcanz√≥ el l√≠mite de uso",
+  otro: "Requiere atenci√≥n",
+  calificado: "El lead qued√≥ calificado",
+  listo_para_cotizar: "El lead est√° listo para cotizar",
   sin_disponibles: "No hay asesores disponibles",
   todos_en_tope: "Los asesores llegaron a su tope",
   dueno_inactivo: "El asesor anterior ya no puede recibir leads",
-  sla_vencido: "Se venciÛ la ventana de contacto",
+  sla_vencido: "Se venci√≥ la ventana de contacto",
 };
 
 type ConvAviso = {
@@ -55,7 +67,7 @@ type ConvAviso = {
 
 /**
  * Avisa por correo cuando un mensaje ya es de un asesor.
- * Con dueÒo, un correo por mensaje. Sin dueÒo, a los coordinadores de la sede.
+ * Con due√±o, un correo por mensaje. Sin due√±o, a los coordinadores de la sede.
  */
 @Injectable()
 export class AsesorAlertService {
@@ -86,7 +98,7 @@ export class AsesorAlertService {
     const clave = `mensaje:${input.canal}:${input.externalMessageId}`;
     if (this.yaEnviado(clave)) return;
     if (!this.prisma) {
-      this.logger.warn("Sin base de datos; el aviso por correo no se enviÛ");
+      this.logger.warn("Sin base de datos; el aviso por correo no se envi√≥");
       return;
     }
 
@@ -185,16 +197,23 @@ export class AsesorAlertService {
     conversacionId: string;
     asesorId: string;
     clienteId: string | null;
-  }): Promise<void> {
+    forzar?: boolean;
+  }): Promise<ResultadoAvisoAsignacion> {
     const clave = `asignacion:${input.conversacionId}:${input.asesorId}`;
-    if (this.yaEnviado(clave)) return;
-    if (!this.prisma) return;
+    if (!input.forzar && this.yaEnviado(clave)) {
+      return { estado: "omitida", detalle: "El aviso ya se habÌa enviado" };
+    }
+    if (!this.prisma) {
+      return { estado: "fallida", detalle: "Sin base de datos" };
+    }
     const usuario = await this.prisma.usuario.findFirst({
       where: { id: input.asesorId, activo: true },
       select: { email: true },
     });
     const email = limpiaEmail(usuario?.email);
-    if (!email) return;
+    if (!email) {
+      return { estado: "sin_correo", detalle: "El asesor no tiene correo" };
+    }
     const conv = await this.ficha(input.conversacionId);
     const cuerpo = armarCuerpo({
       nombre: conv ? nombreProspecto(conv) : "un prospecto",
@@ -203,17 +222,28 @@ export class AsesorAlertService {
       motivo: "calificado",
       enlace: enlaceBandeja(input.clienteId ?? conv?.cliente.id ?? ""),
     });
+    const idempotencyKey = input.forzar ? `${clave}:${Date.now()}` : clave;
     const ok = await this.mailer.send({
       to: [email],
       subject: `Lead asignado: ${cuerpo.nombreCorto}`,
       html: cuerpo.html,
       text: cuerpo.text,
-      idempotencyKey: clave,
+      idempotencyKey,
     });
-    if (ok.ok) this.marcar(clave);
+    if (!ok.ok) {
+      if (ok.motivo === "sin_config") {
+        return {
+          estado: "sin_config",
+          detalle: "El correo de avisos no est· configurado",
+        };
+      }
+      return { estado: "fallida", detalle: "El correo no se pudo enviar" };
+    }
+    this.marcar(clave);
+    return { estado: "enviada", detalle: null };
   }
 
-  /** Cola sin dueÒo: coordinadores de la sede, nunca el equipo completo. */
+  /** Cola sin due√±o: coordinadores de la sede, nunca el equipo completo. */
   async avisarCola(input: {
     conversacionId: string;
     sedeId: string;
@@ -344,14 +374,14 @@ function armarCuerpo(input: {
   enlace: string | null;
 }): { html: string; text: string; nombreCorto: string } {
   const nombre = input.nombre;
-  const nombreCorto = nombre.length > 80 ? `${nombre.slice(0, 77)}Ö` : nombre;
+  const nombreCorto = nombre.length > 80 ? `${nombre.slice(0, 77)}¬Ö` : nombre;
   const extracto = recortar(input.texto);
-  const motivo = input.motivo ? (MOTIVOS[input.motivo] ?? "Requiere atenciÛn") : null;
+  const motivo = input.motivo ? (MOTIVOS[input.motivo] ?? "Requiere atenci√≥n") : null;
   const telefono = input.telefono?.trim() || null;
 
   const lineas = [
     `Tienes un mensaje nuevo de ${nombre}.`,
-    telefono ? `TelÈfono: ${telefono}` : null,
+    telefono ? `Tel√©fono: ${telefono}` : null,
     motivo ? `Motivo: ${motivo}` : null,
     "",
     extracto,
@@ -361,7 +391,7 @@ function armarCuerpo(input: {
 
   const htmlPartes = [
     `<p>Tienes un mensaje nuevo de <strong>${esc(nombre)}</strong>.</p>`,
-    telefono ? `<p>TelÈfono: ${esc(telefono)}</p>` : "",
+    telefono ? `<p>Tel√©fono: ${esc(telefono)}</p>` : "",
     motivo ? `<p>Motivo: ${esc(motivo)}</p>` : "",
     `<blockquote style="margin:16px 0;padding-left:12px;border-left:3px solid #b45309">${esc(extracto)}</blockquote>`,
     input.enlace
@@ -380,7 +410,7 @@ function recortar(texto: string): string {
   const limpio = texto.trim();
   if (!limpio) return "(sin texto)";
   if (limpio.length <= EXTRACTO_MAX) return limpio;
-  return `${limpio.slice(0, EXTRACTO_MAX - 3)}Ö`;
+  return `${limpio.slice(0, EXTRACTO_MAX - 3)}¬Ö`;
 }
 
 function esc(valor: string): string {

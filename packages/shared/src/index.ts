@@ -1,3 +1,4 @@
+export * from "./asignacion";
 export * from "./auth";
 export * from "./catalog";
 export * from "./comercial-bot";
@@ -10,3 +11,4 @@ export * from "./guion-paquete-media";
 export * from "./whatsapp-content";
 export * from "./bandeja-media";
 export * from "./plantillas-bandeja";
+export * from "./seguimiento";

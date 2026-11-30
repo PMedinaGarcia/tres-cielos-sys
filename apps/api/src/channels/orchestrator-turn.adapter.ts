@@ -48,6 +48,7 @@ export interface OrchestratorLike {
     registroConsultaCatalogoId?: string | null;
     pasoGuion?: string;
     waContent?: TurnResult["waContent"];
+    waFollowUp?: TurnResult["waFollowUp"];
   }>;
 }
 
@@ -85,6 +86,7 @@ export class OrchestratorTurnAdapter implements TurnHandler {
       registroConsultaCatalogoId: res.registroConsultaCatalogoId ?? null,
       pasoGuion: res.pasoGuion,
       waContent: res.waContent ?? null,
+      waFollowUp: res.waFollowUp ?? null,
     };
   }
 }

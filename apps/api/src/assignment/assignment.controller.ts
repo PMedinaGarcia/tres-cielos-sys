@@ -1,14 +1,26 @@
-import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Post,
+  Query,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
+} from "@nestjs/common";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import type { PanelUser } from "../auth/auth.types";
 import { AssignmentEngine } from "./assignment-engine.service";
+import { AsignarLeadDto, CandidatosQueryDto, SoltarLeadDto } from "./dto/asignacion.dto";
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles("coordinador", "admin")
+@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
 export class AssignmentController {
   constructor(private readonly engine: AssignmentEngine) {}
 
@@ -37,23 +49,48 @@ export class AssignmentController {
     };
   }
 
-  @Post("asignaciones")
-  async reasignar(
+  @Post("asignaciones/aviso")
+  @Roles("admin")
+  async reenviar(
     @CurrentUser() actor: PanelUser,
-    @Body() body: { oportunidadId?: string; asesorId?: string; motivo?: string },
+    @Body() body: { oportunidadId?: string },
   ) {
-    const res = await this.engine.reasignar(actor, {
-      oportunidadId: body.oportunidadId ?? "",
-      asesorId: body.asesorId ?? "",
-      motivo: body.motivo,
-    });
+    const res = await this.engine.reenviarAviso(actor, body.oportunidadId ?? "");
+    return { data: res };
+  }
+
+  /** Picker de asignación: carga real por asesor y recomendación del motor. */
+  @Get("asignacion/candidatos")
+  async candidatos(
+    @CurrentUser() actor: PanelUser,
+    @Query() query: CandidatosQueryDto,
+  ) {
+    return {
+      data: await this.engine.candidatos(actor, {
+        clienteId: query.clienteId,
+        oportunidadId: query.oportunidadId,
+      }),
+    };
+  }
+
+  @Post("asignaciones")
+  async reasignar(@CurrentUser() actor: PanelUser, @Body() body: AsignarLeadDto) {
+    const { resultado, clienteId, oportunidadId, asesorNombre } =
+      await this.engine.reasignar(actor, body);
     return {
       data: {
-        oportunidadId: body.oportunidadId,
-        asesorId: res.asesorId,
-        regla: "manual",
-        estado: res.estado,
+        clienteId,
+        oportunidadId,
+        asesorId: resultado.asesorId,
+        asesorNombre,
+        regla: "manual" as const,
+        estado: resultado.estado === "conservado" ? "sin_cambios" : "asignado",
       },
     };
+  }
+
+  @Delete("asignaciones")
+  async soltar(@CurrentUser() actor: PanelUser, @Body() body: SoltarLeadDto) {
+    return { data: await this.engine.soltar(actor, body) };
   }
 }

@@ -1,9 +1,12 @@
 import {
   HABLAR_ASESOR_PAYLOAD,
   HABLAR_ASESOR_TEXTO,
+  CONTINUAR_FLUJO_TITLE,
   REINICIAR_FLUJO_PAYLOAD,
   REINICIAR_FLUJO_TEXTO,
-  REINICIAR_FLUJO_TITLE,
+  REINICIO_ESPERAR_PAYLOAD,
+  REINICIO_ESPERAR_TEXTO,
+  REINICIO_ESPERAR_TITLE,
   WA_BUTTON_TITLE_MAX,
   WA_LIST_ITEM_TITLE_MAX,
 } from "@tres-cielos/shared";
@@ -50,13 +53,20 @@ describe("resolveInteractiveInbound", () => {
   });
 
   it("reiniciar_flujo usa la palabra clave REINICIAR", () => {
-    expect(REINICIAR_FLUJO_TITLE.length).toBeLessThanOrEqual(WA_BUTTON_TITLE_MAX);
+    expect(CONTINUAR_FLUJO_TITLE.length).toBeLessThanOrEqual(WA_BUTTON_TITLE_MAX);
+    expect(REINICIO_ESPERAR_TITLE.length).toBeLessThanOrEqual(WA_BUTTON_TITLE_MAX);
     const r = resolveInteractiveInbound({
-      texto: REINICIAR_FLUJO_TITLE,
+      texto: CONTINUAR_FLUJO_TITLE,
       buttonPayload: REINICIAR_FLUJO_PAYLOAD,
     });
     expect(r.texto).toBe(REINICIAR_FLUJO_TEXTO);
     expect(r.buttonPayload).toBe(REINICIAR_FLUJO_PAYLOAD);
+    const espera = resolveInteractiveInbound({
+      texto: REINICIO_ESPERAR_TITLE,
+      buttonPayload: REINICIO_ESPERAR_PAYLOAD,
+    });
+    expect(espera.texto).toBe(REINICIO_ESPERAR_TEXTO);
+    expect(espera.buttonPayload).toBe(REINICIO_ESPERAR_PAYLOAD);
   });
 
   it("sin payload deja el texto intacto", () => {
