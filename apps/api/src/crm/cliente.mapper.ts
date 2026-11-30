@@ -47,7 +47,7 @@ const ESTADOS_AVISO = new Set<string>([
   "sin_config",
 ]);
 
-type ClienteListRow = Cliente & {
+export type ClienteListRow = Cliente & {
   tags: Array<{ tag: { nombre: string } }>;
   oportunidades?: Oportunidad[];
   conversaciones?: ConversacionListRow[];
@@ -262,6 +262,9 @@ function resumenDe(
     rutaComercial: conv?.rutaComercial ?? fuente.campos?.rutaComercial ?? null,
     encajeEconomico: conv?.encajeEconomico ?? fuente.campos?.encajeEconomico ?? null,
     fechaColumna: fuente.fechaTentativa,
+    tipoEvento: fuente.tipoEvento,
+    aforo: fuente.aforo,
+    sede: fuente.sede,
     campos: fuente.campos ?? {},
   });
 }

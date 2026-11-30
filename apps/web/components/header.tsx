@@ -5,14 +5,20 @@ import { usePathname } from "next/navigation";
 import type { RolUsuario } from "@tres-cielos/shared";
 import { Logo } from "./logo";
 import { useAuth } from "@/lib/auth-context";
+import { devRoutesEnabled, isDevOnlyPath, panelHomePath } from "@/lib/panel-routes";
 
 const links = [
   { href: "/", label: "Inicio", shortLabel: "Inicio" },
   { href: "/catalogo", label: "Catálogo", shortLabel: "Catálogo" },
   { href: "/sandbox/chat", label: "Chat sandbox", shortLabel: "Chat" },
   { href: "/crm", label: "CRM", shortLabel: "CRM" },
+  { href: "/seguimiento", label: "Seguimiento", shortLabel: "Seguim." },
   { href: "/bandeja", label: "Bandeja", shortLabel: "Bandeja" },
 ] as const;
+
+const visibleLinks = devRoutesEnabled()
+  ? links
+  : links.filter((link) => !isDevOnlyPath(link.href));
 
 const ROL_LABEL: Record<RolUsuario, string> = {
   admin: "Administrador",
@@ -53,7 +59,7 @@ function SessionCluster({
       } ${prominent ? "w-full text-center" : "rounded-xl px-2.5 py-1.5 sm:rounded-full sm:px-3.5 sm:py-2"}`}
     >
       <span className="sm:hidden">Usuarios</span>
-      <span className="hidden sm:inline">Crear usuarios</span>
+      <span className="hidden sm:inline">Usuarios</span>
     </Link>
   );
 
@@ -160,7 +166,7 @@ export function Header() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
           <div className="flex min-w-0 items-center justify-between gap-3 lg:shrink-0">
             <Link
-              href="/"
+              href={panelHomePath()}
               className="flex min-w-0 items-center gap-3 sm:gap-4 lg:border-r lg:border-ink/10 lg:pr-6"
             >
               <Logo size="sm" />
@@ -182,7 +188,7 @@ export function Header() {
             className="min-w-0 lg:min-w-[280px] lg:flex-1 lg:px-2"
           >
             <div className="flex w-full items-stretch gap-0.5 overflow-x-auto rounded-2xl bg-white/40 p-1 ring-1 ring-inset ring-white/80 sm:w-max sm:max-w-full sm:items-center lg:mx-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {links.map((link) => {
+              {visibleLinks.map((link) => {
                 const active = isActive(pathname, link.href);
                 return (
                   <Link

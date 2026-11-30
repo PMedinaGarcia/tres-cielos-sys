@@ -188,6 +188,46 @@ export const NotificacionAsesorSchema = z.object({
 });
 export type NotificacionAsesor = z.infer<typeof NotificacionAsesorSchema>;
 
+/** Orden de la lista de bandeja: por prioridad operativa o por actividad. */
+export const ORDEN_BANDEJA = ["prioridad", "recientes"] as const;
+export type OrdenBandeja = (typeof ORDEN_BANDEJA)[number];
+
+/** Niveles del orden fijo de atención (ver docs/producto/04 §5.1). */
+export const NIVEL_PRIORIDAD = [
+  "critica",
+  "alta",
+  "media",
+  "baja",
+  "cerrada",
+] as const;
+export type NivelPrioridad = (typeof NIVEL_PRIORIDAD)[number];
+
+export const SLA_ESTADO = ["fuera", "por_vencer", "dentro", "sin_sla"] as const;
+export type SlaEstado = (typeof SLA_ESTADO)[number];
+
+export const PrioridadHiloSchema = z.object({
+  nivel: z.enum(NIVEL_PRIORIDAD),
+  /** Etiqueta corta para el badge: “Fuera de ventana”, “Listo para cotizar”… */
+  etiqueta: z.string(),
+  /** Razón completa para tooltip: “Escalado hace 42 min sin contacto”. */
+  motivo: z.string(),
+  score: z.number(),
+  slaVenceEn: z.string().nullable(),
+  slaEstado: z.enum(SLA_ESTADO),
+  esperandoRespuesta: z.boolean(),
+  sinDueno: z.boolean(),
+});
+export type PrioridadHilo = z.infer<typeof PrioridadHiloSchema>;
+
+/** Conteos del encabezado de bandeja: la única analítica del asesor. */
+export const ConteosBandejaSchema = z.object({
+  urgentes: z.number().int().nonnegative(),
+  listos: z.number().int().nonnegative(),
+  sinDueno: z.number().int().nonnegative(),
+  abiertos: z.number().int().nonnegative(),
+});
+export type ConteosBandeja = z.infer<typeof ConteosBandejaSchema>;
+
 export const ClienteListItemSchema = z.object({
   id: z.string(),
   nombre: z.string().nullable(),
@@ -219,6 +259,7 @@ export const ClienteListItemSchema = z.object({
   estadoBot: z.string().nullable().optional(),
   asesorLockId: z.string().nullable().optional(),
   ultimoMensaje: UltimoMensajeDtoSchema.nullable().optional(),
+  prioridad: PrioridadHiloSchema.optional(),
 });
 export type ClienteListItem = z.infer<typeof ClienteListItemSchema>;
 
@@ -296,7 +337,7 @@ export type BandejaItem = z.infer<typeof BandejaItemSchema>;
 
 export const NotaClienteDtoSchema = z.object({
   id: z.string(),
-  autorId: z.string(),
+  autorId: z.string().nullable(),
   cuerpo: z.string(),
   creadoEn: z.string(),
 });

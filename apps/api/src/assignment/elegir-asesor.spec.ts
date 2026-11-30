@@ -30,7 +30,7 @@ describe("elegirAsesor", () => {
     expect(decision.motivoCola).toBeNull();
   });
 
-  it("con la misma carga desempata por la última asignación y luego por id", () => {
+  it("con la misma carga desempata por la Ãºltima asignaciÃ³n y luego por id", () => {
     const viejo = elegirAsesor({
       tipoEvento: null,
       preferirEspecialidad: false,
@@ -67,7 +67,7 @@ describe("elegirAsesor", () => {
     expect(decision.elegidoId).toBe("completo");
   });
 
-  it("deja fuera a quien llegó al tope y explica el descarte", () => {
+  it("deja fuera a quien llegÃ³ al tope y explica el descarte", () => {
     const decision = elegirAsesor({
       tipoEvento: null,
       preferirEspecialidad: false,
@@ -82,7 +82,7 @@ describe("elegirAsesor", () => {
     );
   });
 
-  it("si todos están en tope, manda la cola de coordinador", () => {
+  it("si todos estÃ¡n en tope, manda la cola de coordinador", () => {
     const decision = elegirAsesor({
       tipoEvento: null,
       preferirEspecialidad: false,

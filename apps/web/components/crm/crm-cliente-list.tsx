@@ -91,7 +91,7 @@ export function CrmClienteList({
           No hay clientes en esta cola.
           <br />
           <span className="text-ink/45">
-            Prueba otra cola o genera un expediente desde el chat sandbox.
+            Prueba otra cola o ajusta los filtros.
           </span>
         </p>
       ) : (
@@ -162,14 +162,18 @@ function ClienteRow({
     .filter(Boolean)
     .join(SEP);
 
-  const contexto = [
-    c.tipoEvento ? TIPO_EVENTO_LABEL[c.tipoEvento] ?? c.tipoEvento : null,
-    visita,
-    c.rutaComercial
-      ? (RUTA_COMERCIAL_LABEL[c.rutaComercial as keyof typeof RUTA_COMERCIAL_LABEL] ??
-        c.rutaComercial.replace(/_/g, " "))
-      : null,
-  ].filter((x): x is string => Boolean(x));
+  const contexto = c.resumenComercial
+    ? c.resumenComercial.subtitulo
+      ? [c.resumenComercial.subtitulo]
+      : []
+    : [
+        c.tipoEvento ? TIPO_EVENTO_LABEL[c.tipoEvento] ?? c.tipoEvento : null,
+        visita,
+        c.rutaComercial
+          ? (RUTA_COMERCIAL_LABEL[c.rutaComercial as keyof typeof RUTA_COMERCIAL_LABEL] ??
+            c.rutaComercial.replace(/_/g, " "))
+          : null,
+      ].filter((x): x is string => Boolean(x));
 
   return (
     <li

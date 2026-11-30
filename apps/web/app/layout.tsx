@@ -19,7 +19,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="es-MX">
-      <body className={`${outfit.variable} min-h-screen font-body antialiased`}>
+      <body className={`${outfit.variable} min-h-screen overflow-x-hidden font-body antialiased`}>
         <AppProviders>{children}</AppProviders>
       </body>
     </html>
