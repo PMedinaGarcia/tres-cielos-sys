@@ -101,11 +101,23 @@ Implementar como `Badge` + variante semántica; no inventar iconografía emoji.
 | `ThreadView` | Mensajes cronológicos (user / bot / asesor) |
 | `EscalationBanner` | Motivo (`rerank_bajo`, `sin_catalogo`, …) + reloj SLA |
 | `MessageComposer` | Responder como humano |
+| `PlantillasBubbles` | Burbujas contraídas sobre el input que insertan respuestas listas con el nombre del cliente y su asesor (`packages/shared/src/plantillas-bandeja.ts`) |
 | `TakeControlButton` | CTA primaria cuando el bot aún controla |
 | `BriefAside` | Ocasión / fecha / aforo / paquete — lateral mínimo |
 | `OpenExpedienteLink` | Navegación al expediente |
 
 Composición asesor: `ThreadList` + `ThreadView` + `BriefAside` + una CTA (`MessageComposer` **o** `TakeControlButton`).
+
+#### 5.1.1 Plantillas de respuesta (burbujas contraídas)
+
+`apps/web/components/bandeja/plantillas-bubbles.tsx` se monta dentro de `Composer`, arriba del input. Reglas:
+
+- Cinco pills (`saludo`, `paquete`, `tarifas`, `seguimiento`, `visita`) definidas en `PLANTILLA_BANDEJA_IDS`; el copy lo arma `construirPlantillaBandeja(id, contexto)` en `packages/shared/src/plantillas-bandeja.ts`.
+- Al tocar una pill **solo se inserta** el texto en el textarea (si ya había borrador, se agrega en una línea nueva). El asesor revisa y envía: la plantilla nunca dispara el envío por sí sola.
+- Contexto: `nombreCliente` (nombre del cliente o `nombrePerfilCanal`), `nombreAsesor` (sesión), `ocasion` (`tipoEvento`), `fechaTexto` (`fechaEvento`/`fechaTentativa`) y los enlaces absolutos del guion. Con datos ausentes el texto cae a una frase genérica sin huecos.
+- Los enlaces usan `urlPublicaGuion()` para funcionar igual en local (`:3011`) y en Railway (`/backend`); los PDF siguen viviendo en `GuionAssetsController` (`/public/guion/*`).
+- Tutorial: `usePlantillasTutorial` guarda por asesor en `localStorage` (`bandeja-plantillas-v1:<userId>`) cuántas veces se mostró, si se descartó y cuántos usos lleva cada pill. Se muestra en las primeras tres interacciones con el hilo resaltado (`ring-2 ring-teal/25`) y dos pasos; el botón `?` de la fila lo reabre.
+- Con `bloqueo` (otro asesor, opt-out, ventana de 24 h) o envío en curso, las pills quedan deshabilitadas y no se monta el tutorial.
 
 ### 5.2 Expediente
 

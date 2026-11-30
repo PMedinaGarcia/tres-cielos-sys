@@ -1,8 +1,13 @@
 "use client";
 
+import { PlantillasBubbles } from "@/components/bandeja/plantillas-bubbles";
 import { subirArchivoBandeja } from "@/lib/bandeja-adjuntos";
 import { ApiError } from "@/lib/http";
-import type { ConversacionResumenDto, HistorialItemDto } from "@tres-cielos/shared";
+import type {
+  ConversacionResumenDto,
+  HistorialItemDto,
+  PlantillaBandejaContexto,
+} from "@tres-cielos/shared";
 import { BANDEJA_ADJUNTO_MAX_BYTES } from "@tres-cielos/shared";
 import { FormEvent, useRef, useState } from "react";
 
@@ -21,6 +26,7 @@ type Props = {
   userId?: string;
   sending: boolean;
   error: unknown;
+  plantillas?: PlantillaBandejaContexto | null;
   onSend: (payload: EnvioBandejaPayload) => void;
 };
 
@@ -40,15 +46,32 @@ export function Composer({
   userId,
   sending,
   error,
+  plantillas,
   onSend,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
   const [subiendo, setSubiendo] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bloqueo = bloqueoDe({ conv, optOut, items, historialListo, userId });
   const botTieneControl = conv != null && conv.estadoBot !== "humano" && !bloqueo;
   const ocupado = sending || subiendo;
+  const puedeUsarPlantillas = Boolean(plantillas) && conv != null && !bloqueo;
+
+  function insertarPlantilla(texto: string) {
+    const limpio = texto.trim();
+    if (!limpio) return;
+    setDraft((prev) =>
+      prev.trim() ? `${prev.trimEnd()}\n${limpio}` : limpio,
+    );
+    queueMicrotask(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
 
   function agregarArchivos(files: FileList | null) {
     if (!files?.length || bloqueo) return;
@@ -152,6 +175,15 @@ export function Composer({
           ))}
         </ul>
       ) : null}
+      {puedeUsarPlantillas && plantillas ? (
+        <PlantillasBubbles
+          contexto={plantillas}
+          userId={userId}
+          claveInteraccion={conv?.id ?? null}
+          disabled={Boolean(bloqueo) || ocupado}
+          onInsertar={insertarPlantilla}
+        />
+      ) : null}
       <div className="flex items-end gap-2">
         <input
           ref={inputRef}
@@ -179,6 +211,7 @@ export function Composer({
         </label>
         <textarea
           id="bandeja-draft"
+          ref={textareaRef}
           rows={2}
           value={draft}
           disabled={Boolean(bloqueo) || ocupado}
