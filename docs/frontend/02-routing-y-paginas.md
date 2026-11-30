@@ -43,6 +43,7 @@ middleware             → sesión + allowlist de path por rol
 | `/alertas` | Centro de alertas | propias | sede | sede | Feed + CTA a hilo/expediente |
 | `/bandeja` | Bandeja | propias | equipo | equipo | Lista; query `?c=` opcional |
 | `/bandeja/[conversacionId]` | Bandeja (hilo) | asignados | sede | sede | Thread + brief lateral |
+| `/seguimiento` | Seguimiento (follow-up) | propias | sede | sede | Grupos por mes de evento y banda de presupuesto; línea de pasos del bot y CTA **Escribir** al hilo |
 | `/expedientes/[oportunidadId]` | Expediente | asignados | sede | sede | Ficha + timeline + brief |
 | `/pipeline` | Pipeline | asignados | sede | sede | Columnas/lista por etapa |
 | `/asignacion` | Asignación y carga | **no** | sí | sí | Lista densa multi-asesor |
@@ -133,6 +134,7 @@ Espejo de [../backend/06-guards-y-rbac.md](../backend/06-guards-y-rbac.md) §3.7
 const ROUTES_ASESOR = [
   "/alertas",
   "/bandeja",
+  "/seguimiento",
   "/expedientes",
   "/pipeline",
 ];
