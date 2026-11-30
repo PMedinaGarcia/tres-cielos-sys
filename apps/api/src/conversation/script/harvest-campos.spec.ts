@@ -9,7 +9,9 @@ import {
   labelFechaEventoBrief,
   looksLikePersonName,
   nextPasoGuion,
+  isEsperaCierre,
   isReinicioGuion,
+  isReinicioPrueba,
   parseAforo,
   parseCtaGuion,
 } from "./harvest-campos";
@@ -502,6 +504,21 @@ describe("evaluarPedidoCotizacion", () => {
     expect(isReinicioGuion("Volver al inicio")).toBe(true);
     expect(isReinicioGuion("quiero el inicio de la visita")).toBe(false);
     expect(isReinicioGuion("hola", "flujo.reiniciar")).toBe(true);
+  });
+
+  it("isReinicioPrueba acepta Continuar, REINICIAR o el payload", () => {
+    expect(isReinicioPrueba("REINICIAR")).toBe(true);
+    expect(isReinicioPrueba("Continuar.")).toBe(true);
+    expect(isReinicioPrueba("Reiniciar prueba")).toBe(true);
+    expect(isReinicioPrueba("quiero continuar mañana")).toBe(false);
+    expect(isReinicioPrueba("hola", "reiniciar_flujo")).toBe(true);
+  });
+
+  it("isEsperaCierre solo acepta Esperar o su payload", () => {
+    expect(isEsperaCierre("Esperar")).toBe(true);
+    expect(isEsperaCierre("esperar.")).toBe(true);
+    expect(isEsperaCierre("quiero esperar al ejecutivo")).toBe(false);
+    expect(isEsperaCierre("hola", "reinicio.esperar")).toBe(true);
   });
 
   it("presupuesto_fuera guarda 200-250 sin mapear a r250_349", () => {

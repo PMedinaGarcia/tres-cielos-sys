@@ -23,6 +23,7 @@ export interface SandboxTurnData {
   registroConsultaCatalogoId?: string | null;
   pasoGuion?: string;
   waContent?: WaContent | null;
+  waFollowUp?: WaContent | null;
 }
 
 export async function postSandboxInbound(input: {

@@ -163,8 +163,19 @@ describe("AssignmentEngine", () => {
       eventoOperativo: { create: jest.fn() },
       interaccion: { create: jest.fn() },
     };
-    const prisma = { $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) };
-    const engine = new AssignmentEngine(prisma as never);
+    const updateMany = jest.fn(async () => ({ count: 1 }));
+    const avisarAsignacion = jest.fn(async () => ({
+      estado: "enviada",
+      detalle: null,
+    }));
+    const prisma = {
+      $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+      asignacion: { updateMany },
+    };
+    const engine = new AssignmentEngine(
+      prisma as never,
+      { avisarAsignacion } as never,
+    );
     const res = await engine.asignar({
       oportunidadId: "opp-1",
       disparador: "calificado",
@@ -172,6 +183,23 @@ describe("AssignmentEngine", () => {
     });
     expect(res?.estado).toBe("asignado");
     expect(res?.asesorId).toBe("luis");
+    expect(avisarAsignacion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversacionId: "conv-1",
+        asesorId: "luis",
+        clienteId: "cli-1",
+      }),
+    );
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          clienteId: "cli-1",
+          usuarioDestinoId: "luis",
+          vigente: true,
+        }),
+        data: expect.objectContaining({ notificacionEstado: "enviada" }),
+      }),
+    );
     expect(tx.conversacion.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { asesorLockId: "luis" } }),
     );
@@ -181,6 +209,7 @@ describe("AssignmentEngine", () => {
           usuarioDestinoId: "luis",
           regla: "menor_carga_sede",
           vigente: true,
+          notificacionEstado: "pendiente",
         }),
       }),
     );

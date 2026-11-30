@@ -25,6 +25,7 @@ type ChatLine = {
   at: string;
   turn?: SandboxTurnData;
   waContent?: WaContent | null;
+  waFollowUp?: WaContent | null;
 };
 
 function newId(): string {
@@ -152,6 +153,7 @@ export default function SandboxChatPage() {
           at: new Date().toISOString(),
           turn: data,
           waContent: data.waContent,
+          waFollowUp: data.waFollowUp,
         },
       ]);
       setSelectedId(botId);
@@ -218,8 +220,8 @@ export default function SandboxChatPage() {
 
         {enrutado && (
           <div className="mx-6 mb-2 rounded-xl border border-teal/25 bg-white/50 px-3 py-2 text-sm text-teal">
-            {offersReinicioPrueba(lastBot?.waContent)
-              ? "Flujo cerrado. Reiniciar prueba vuelve a empezar este hilo."
+            {offersReinicioPrueba(lastBot?.waFollowUp)
+              ? "Flujo cerrado. Continuar recorre las opciones de nuevo. Esperar deja el caso con el ejecutivo."
               : `Enrutado a asesor${
                   lastBot?.turn?.motivoHandoff
                     ? ` · ${lastBot.turn.motivoHandoff}`
@@ -247,7 +249,9 @@ export default function SandboxChatPage() {
               line.role === "bot" &&
               !mutation.isPending &&
               ((lastLine?.id === line.id &&
-                (botActivo || offersReinicio(line.waContent))) ||
+                (botActivo ||
+                  offersReinicio(line.waContent) ||
+                  offersReinicioPrueba(line.waFollowUp))) ||
                 esReinicio);
             return (
               <div
@@ -321,6 +325,15 @@ export default function SandboxChatPage() {
                           cur === line.id ? null : line.id,
                         )
                       }
+                      onTap={onTap}
+                    />
+                  )}
+                  {line.role === "bot" && line.waFollowUp && (
+                    <WaInteractive
+                      content={line.waFollowUp}
+                      enabled={interactive}
+                      listOpen={false}
+                      onToggleList={() => undefined}
                       onTap={onTap}
                     />
                   )}
@@ -528,6 +541,12 @@ function TurnMeta({ turn }: { turn: SandboxTurnData }) {
         <>
           <dt className="text-ink/50">Plantilla</dt>
           <dd>{turn.waContent.templateId}</dd>
+        </>
+      )}
+      {turn.waFollowUp && (
+        <>
+          <dt className="text-ink/50">Siguiente</dt>
+          <dd>{turn.waFollowUp.templateId}</dd>
         </>
       )}
     </dl>

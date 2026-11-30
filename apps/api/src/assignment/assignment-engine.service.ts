@@ -10,7 +10,10 @@ import {
 import type { Prisma } from "@prisma/client";
 import { SEDE_ID } from "@tres-cielos/shared";
 import type { PanelUser } from "../auth/auth.types";
-import { AsesorAlertService } from "../notifications/asesor-alert.service";
+import {
+  AsesorAlertService,
+  type ResultadoAvisoAsignacion,
+} from "../notifications/asesor-alert.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { PanelRealtimeService } from "../panel-realtime/panel-realtime.service";
@@ -551,6 +554,80 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
       sedeId: sede ?? (actor.sedeIds.length === 1 ? actor.sedeIds[0]! : SEDE_ID),
       asesorAsignadoId: opp.asesorAsignadoId ?? opp.cliente.asesorAsignadoId,
       tipoEvento: opp.tipoEvento,
+    };
+  }
+
+  /** Vuelve a avisar al dueño actual y deja el resultado en la asignación vigente. */
+  async reenviarAviso(
+    actor: PanelUser,
+    oportunidadId: string,
+  ): Promise<{
+    oportunidadId: string;
+    asesorId: string;
+    estado: "pendiente" | "enviada" | "fallida" | "sin_correo" | "sin_config";
+    detalle: string | null;
+  }> {
+    if (!oportunidadId) throw new BadRequestException("DATOS_INCOMPLETOS");
+    if (!this.puedeEscribir() || !this.alertas) {
+      throw new BadRequestException("AVISO_NO_DISPONIBLE");
+    }
+    const opp = await this.prisma!.oportunidad.findUnique({
+      where: { id: oportunidadId },
+      select: {
+        id: true,
+        clienteId: true,
+        asesorAsignadoId: true,
+        cliente: {
+          select: { id: true, sedeInteresId: true, asesorAsignadoId: true },
+        },
+        conversaciones: {
+          orderBy: { actualizadoEn: "desc" },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    if (!opp) throw new NotFoundException("OPORTUNIDAD_NOT_FOUND");
+    if (actor.sedeIds.length) {
+      const sede = opp.cliente.sedeInteresId;
+      if (sede && !actor.sedeIds.includes(sede)) {
+        throw new NotFoundException("OPORTUNIDAD_NOT_FOUND");
+      }
+    }
+    const asesorId = opp.asesorAsignadoId ?? opp.cliente.asesorAsignadoId;
+    if (!asesorId) throw new BadRequestException("SIN_ASESOR");
+    await this.asegurarFilaAviso(opp.id, opp.clienteId, asesorId, actor.userId);
+    const aviso = await this.alertas.avisarAsignacion({
+      conversacionId: opp.conversaciones[0]?.id ?? `oportunidad:${opp.id}`,
+      asesorId,
+      clienteId: opp.clienteId,
+      forzar: true,
+    });
+    const guardado = await this.marcarNotificacion(
+      { clienteId: opp.clienteId, asesorId },
+      aviso,
+    );
+    await this.prisma!.interaccion.create({
+      data: {
+        clienteId: opp.clienteId,
+        oportunidadId: opp.id,
+        conversacionId: opp.conversaciones[0]?.id ?? null,
+        tipo: "asignacion",
+        actor: "admin",
+        resumen: "Aviso reenviado al asesor",
+        payload: {
+          asesorId,
+          estado: guardado.estado,
+          detalle: guardado.detalle,
+          usuarioId: actor.userId,
+        },
+      },
+    });
+    return {
+      oportunidadId: opp.id,
+      asesorId,
+      estado: guardado.estado,
+      detalle: guardado.detalle,
     };
   }
 
@@ -1166,6 +1243,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         motivo: input.motivo,
         explicacion: input.explicacion,
         vigente: true,
+        notificacionEstado: "pendiente",
       },
     });
     await tx.cliente.update({
@@ -1338,13 +1416,33 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         asesorId: result.asesorId,
         motivo: "asignacion",
       });
-      if (result.conversacionId) {
-        await this.alertas?.avisarAsignacion({
-          conversacionId: result.conversacionId,
-          asesorId: result.asesorId,
-          clienteId: result.clienteId,
-        });
+      let aviso: ResultadoAvisoAsignacion;
+      try {
+        if (!result.conversacionId) {
+          aviso = {
+            estado: "fallida",
+            detalle: "El expediente no tiene conversación para avisar",
+          };
+        } else if (!this.alertas) {
+          aviso = {
+            estado: "fallida",
+            detalle: "Servicio de avisos no disponible",
+          };
+        } else {
+          aviso = await this.alertas.avisarAsignacion({
+            conversacionId: result.conversacionId,
+            asesorId: result.asesorId,
+            clienteId: result.clienteId,
+          });
+        }
+      } catch (err) {
+        this.fallo(`avisar ${result.clienteId ?? ""}`, err);
+        aviso = { estado: "fallida", detalle: "No se pudo enviar el aviso" };
       }
+      await this.marcarNotificacion(
+        { clienteId: result.clienteId, asesorId: result.asesorId },
+        aviso,
+      );
       return;
     }
     if (
@@ -1364,6 +1462,75 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private async asegurarFilaAviso(
+    oportunidadId: string,
+    clienteId: string,
+    asesorId: string,
+    actorUsuarioId: string,
+  ): Promise<void> {
+    await this.prisma!.$transaction(async (tx) => {
+      const vigente = await tx.asignacion.findFirst({
+        where: { oportunidadId, vigente: true },
+        select: { id: true, usuarioDestinoId: true },
+      });
+      if (vigente?.usuarioDestinoId === asesorId) {
+        await tx.asignacion.update({
+          where: { id: vigente.id },
+          data: { notificacionEstado: "pendiente", notificacionDetalle: null },
+        });
+        return;
+      }
+      if (vigente) {
+        await tx.asignacion.update({
+          where: { id: vigente.id },
+          data: { vigente: false },
+        });
+      }
+      await tx.asignacion.create({
+        data: {
+          clienteId,
+          oportunidadId,
+          usuarioDestinoId: asesorId,
+          actor: "admin",
+          actorUsuarioId,
+          regla: "manual",
+          motivo: "reenvio_aviso",
+          explicacion: { reenvio: true },
+          vigente: true,
+          notificacionEstado: "pendiente",
+        },
+      });
+    });
+  }
+
+  private async marcarNotificacion(
+    destino: { clienteId: string | null; asesorId: string },
+    aviso: ResultadoAvisoAsignacion,
+  ): Promise<{
+    estado: "pendiente" | "enviada" | "fallida" | "sin_correo" | "sin_config";
+    detalle: string | null;
+  }> {
+    const guardado = estadoPersistido(aviso);
+    if (!this.prisma || !destino.clienteId) return guardado;
+    try {
+      await this.prisma.asignacion.updateMany({
+        where: {
+          clienteId: destino.clienteId,
+          usuarioDestinoId: destino.asesorId,
+          vigente: true,
+        },
+        data: {
+          notificacionEstado: guardado.estado,
+          notificacionDetalle: guardado.detalle,
+          notificacionEn: new Date(),
+        },
+      });
+    } catch (err) {
+      this.fallo(`registrar aviso ${destino.clienteId}`, err);
+    }
+    return guardado;
+  }
+
   private puedeEscribir(): boolean {
     return Boolean(this.prisma && process.env.DATABASE_URL);
   }
@@ -1373,6 +1540,19 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
       `${contexto}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+}
+
+function estadoPersistido(aviso: ResultadoAvisoAsignacion): {
+  estado: "pendiente" | "enviada" | "fallida" | "sin_correo" | "sin_config";
+  detalle: string | null;
+} {
+  if (aviso.estado === "omitida") {
+    return {
+      estado: "enviada",
+      detalle: aviso.detalle ?? "El aviso ya se había enviado",
+    };
+  }
+  return { estado: aviso.estado, detalle: aviso.detalle };
 }
 
 function comoJson(valor: unknown): Prisma.InputJsonValue {

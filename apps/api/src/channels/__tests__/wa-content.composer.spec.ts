@@ -1,6 +1,8 @@
 import {
-  REINICIAR_FLUJO_LINEA,
   REINICIAR_FLUJO_PAYLOAD,
+  REINICIO_ESPERAR_PAYLOAD,
+  REINICIO_GUION_PAYLOAD,
+  REINICIO_PRUEBA_CUERPO,
 } from "@tres-cielos/shared";
 import { attachWaContent, composeWaContent } from "../wa-content.composer";
 import {
@@ -337,18 +339,35 @@ describe("composeWaContent", () => {
     expect(rango?.templateId).toBe("guion.presupuesto_fuera_retry");
   });
 
-  it("el cierre de prueba agrega la bandera de reinicio sin Content SID", () => {
-    const out = attachWaContent({
-      textoRespuesta: "Un asesor te contacta para agendar tu visita.",
-      ruta: "handoff",
-      reinicioPrueba: true,
-    });
-    expect(out.textoRespuesta).toContain(REINICIAR_FLUJO_LINEA);
-    expect(out.waContent?.kind).toBe("quick-reply");
-    expect(out.waContent?.buttons?.map((btn) => btn.id)).toEqual([
-      REINICIAR_FLUJO_PAYLOAD,
-    ]);
-    expect(out.waContent?.contentSid).toBeUndefined();
-    expect(out.waContent?.body).toContain(REINICIAR_FLUJO_LINEA);
+  it("el cierre de prueba manda la plantilla aparte y conserva el handoff", () => {
+    const prev = process.env.TWILIO_CONTENT_SID_CANAL_REINICIO_PRUEBA;
+    process.env.TWILIO_CONTENT_SID_CANAL_REINICIO_PRUEBA = "HXreinicio";
+    try {
+      const out = attachWaContent({
+        textoRespuesta: COPY_V4_HANDOFF_VISITA("Ana"),
+        ruta: "handoff",
+        reinicioPrueba: true,
+      });
+      expect(out.textoRespuesta).toContain(COPY_V4_HANDOFF_VISITA("Ana"));
+      expect(out.textoRespuesta).toContain(REINICIO_PRUEBA_CUERPO);
+      expect(out.waContent?.templateId).toBe("canal.handoff_visita");
+      expect(out.waContent?.buttons?.map((btn) => btn.id)).toEqual([
+        REINICIO_GUION_PAYLOAD,
+      ]);
+      expect(out.waContent?.body).not.toContain(REINICIO_PRUEBA_CUERPO);
+      expect(out.waFollowUp?.templateId).toBe("canal.reinicio_prueba");
+      expect(out.waFollowUp?.kind).toBe("quick-reply");
+      expect(out.waFollowUp?.contentSid).toBe("HXreinicio");
+      expect(out.waFollowUp?.buttons?.map((btn) => btn.id)).toEqual([
+        REINICIAR_FLUJO_PAYLOAD,
+        REINICIO_ESPERAR_PAYLOAD,
+      ]);
+      expect(
+        out.waFollowUp?.buttons?.every((btn) => btn.title.length <= 20),
+      ).toBe(true);
+    } finally {
+      if (prev == null) delete process.env.TWILIO_CONTENT_SID_CANAL_REINICIO_PRUEBA;
+      else process.env.TWILIO_CONTENT_SID_CANAL_REINICIO_PRUEBA = prev;
+    }
   });
 });

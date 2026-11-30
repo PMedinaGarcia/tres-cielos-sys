@@ -376,6 +376,14 @@ enum ActorAsignacion {
   admin
 }
 
+enum EstadoNotificacionAsesor {
+  pendiente
+  enviada
+  fallida
+  sin_correo
+  sin_config
+}
+
 enum TipoMaterial {
   pdf
   docx
@@ -682,6 +690,9 @@ model Asignacion {
   vigente          Boolean         @default(true)
   motivo           String?
   explicacion      Json?
+  notificacionEstado  EstadoNotificacionAsesor? @map("notificacion_estado")
+  notificacionDetalle String?                   @map("notificacion_detalle")
+  notificacionEn      DateTime?                 @map("notificacion_en")
   creadoEn         DateTime        @default(now()) @map("creado_en")
 
   @@index([oportunidadId, vigente])

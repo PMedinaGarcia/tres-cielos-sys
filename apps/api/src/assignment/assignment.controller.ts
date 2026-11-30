@@ -49,6 +49,16 @@ export class AssignmentController {
     };
   }
 
+  @Post("asignaciones/aviso")
+  @Roles("admin")
+  async reenviar(
+    @CurrentUser() actor: PanelUser,
+    @Body() body: { oportunidadId?: string },
+  ) {
+    const res = await this.engine.reenviarAviso(actor, body.oportunidadId ?? "");
+    return { data: res };
+  }
+
   /** Picker de asignación: carga real por asesor y recomendación del motor. */
   @Get("asignacion/candidatos")
   async candidatos(

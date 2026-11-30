@@ -189,6 +189,78 @@ describe("AsesorAlertService", () => {
     expect(html).toContain(`${"a".repeat(497)}Â…`);
     expect(html).not.toContain("a".repeat(500));
   });
+
+  it("registra el aviso de asignación como enviado", async () => {
+    const send = correoMock();
+    const svc = new AsesorAlertService(
+      { send } as unknown as ResendMailerService,
+      prismaDe({
+        conv: ficha({ nombre: "Patricia Medina" }),
+        usuarios: [{ id: "ana", email: "ana@tres.mx", activo: true, rol: "asesor" }],
+      }) as never,
+    );
+    const res = await svc.avisarAsignacion({
+      conversacionId: "conv-1",
+      asesorId: "ana",
+      clienteId: "cli-1",
+    });
+    expect(res).toEqual({ estado: "enviada", detalle: null });
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ["ana@tres.mx"],
+        subject: "Lead asignado: Patricia Medina",
+        idempotencyKey: "asignacion:conv-1:ana",
+      }),
+    );
+    const repetido = await svc.avisarAsignacion({
+      conversacionId: "conv-1",
+      asesorId: "ana",
+      clienteId: "cli-1",
+    });
+    expect(repetido.estado).toBe("omitida");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("marca sin correo cuando el asesor no tiene email", async () => {
+    const send = correoMock();
+    const svc = new AsesorAlertService(
+      { send } as unknown as ResendMailerService,
+      prismaDe({
+        conv: ficha(),
+        usuarios: [{ id: "ana", email: "   ", activo: true, rol: "asesor" }],
+      }) as never,
+    );
+    const res = await svc.avisarAsignacion({
+      conversacionId: "conv-1",
+      asesorId: "ana",
+      clienteId: "cli-1",
+    });
+    expect(res).toEqual({
+      estado: "sin_correo",
+      detalle: "El asesor no tiene correo",
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("marca sin servicio cuando Resend no está configurado", async () => {
+    const send = jest.fn(async () => ({ ok: false as const, motivo: "sin_config" as const }));
+    const svc = new AsesorAlertService(
+      { send } as unknown as ResendMailerService,
+      prismaDe({
+        conv: ficha(),
+        usuarios: [{ id: "ana", email: "ana@tres.mx", activo: true, rol: "asesor" }],
+      }) as never,
+    );
+    const res = await svc.avisarAsignacion({
+      conversacionId: "conv-1",
+      asesorId: "ana",
+      clienteId: "cli-1",
+    });
+    expect(res).toEqual({
+      estado: "sin_config",
+      detalle: "El correo de avisos no está configurado",
+    });
+  });
 });
 
 describe("ResendMailerService", () => {
@@ -211,7 +283,7 @@ describe("ResendMailerService", () => {
       text: "hola",
       idempotencyKey: "mensaje:whatsapp:m1",
     });
-    expect(res).toEqual({ ok: false });
+    expect(res).toEqual({ ok: false, motivo: "sin_config" });
     expect(Resend).not.toHaveBeenCalled();
   });
 });

@@ -170,6 +170,24 @@ export const UltimoMensajeDtoSchema = z.object({
 });
 export type UltimoMensajeDto = z.infer<typeof UltimoMensajeDtoSchema>;
 
+export const ESTADO_NOTIFICACION_ASESOR = [
+  "pendiente",
+  "enviada",
+  "fallida",
+  "sin_correo",
+  "sin_config",
+] as const;
+export type EstadoNotificacionAsesor =
+  (typeof ESTADO_NOTIFICACION_ASESOR)[number];
+export const EstadoNotificacionAsesorSchema = z.enum(ESTADO_NOTIFICACION_ASESOR);
+
+export const NotificacionAsesorSchema = z.object({
+  estado: EstadoNotificacionAsesorSchema.nullable(),
+  detalle: z.string().nullable(),
+  en: z.string().nullable(),
+});
+export type NotificacionAsesor = z.infer<typeof NotificacionAsesorSchema>;
+
 /** Orden de la lista de bandeja: por prioridad operativa o por actividad. */
 export const ORDEN_BANDEJA = ["prioridad", "recientes"] as const;
 export type OrdenBandeja = (typeof ORDEN_BANDEJA)[number];
@@ -217,6 +235,8 @@ export const ClienteListItemSchema = z.object({
   correo: z.string().nullable(),
   estadoAtencion: EstadoAtencionSchema,
   asesorAsignadoId: z.string().nullable(),
+  asesorAsignadoNombre: z.string().nullable(),
+  notificacionAsesor: NotificacionAsesorSchema.nullable(),
   canalOrigen: CanalCrmSchema.nullable(),
   fuenteAlta: FuenteAltaSchema,
   tags: z.array(z.string()),
@@ -238,7 +258,6 @@ export const ClienteListItemSchema = z.object({
   conversacionId: z.string().nullable().optional(),
   estadoBot: z.string().nullable().optional(),
   asesorLockId: z.string().nullable().optional(),
-  asesorAsignadoNombre: z.string().nullable().optional(),
   ultimoMensaje: UltimoMensajeDtoSchema.nullable().optional(),
   prioridad: PrioridadHiloSchema.optional(),
 });

@@ -109,6 +109,7 @@ export default defineRailway(() => {
       TWILIO_CONTENT_SID_CANAL_HANDOFF_VISITA_BASE: preserve(),
       TWILIO_CONTENT_SID_CANAL_HANDOFF_EJECUTIVO: preserve(),
       TWILIO_CONTENT_SID_CANAL_HANDOFF_EJECUTIVO_BASE: preserve(),
+      TWILIO_CONTENT_SID_CANAL_REINICIO_PRUEBA: preserve(),
     },
   });
 

@@ -1,5 +1,6 @@
 import type {
   EstadoAtencion,
+  EstadoNotificacionAsesor,
   EtapaCotizacion,
   RangoInversion,
   TipoInteraccion,
@@ -24,6 +25,14 @@ export {
   RANGO_PRESUPUESTO_FUERA_LABEL,
   RUTA_COMERCIAL_LABEL,
   labelPresupuestoBrief,
+};
+
+export const NOTIFICACION_ASESOR_LABEL: Record<EstadoNotificacionAsesor, string> = {
+  pendiente: "Aviso pendiente",
+  enviada: "Avisado",
+  fallida: "Falló el aviso",
+  sin_correo: "Sin correo",
+  sin_config: "Correo no configurado",
 };
 
 export const ESTADO_ATENCION_LABEL: Record<EstadoAtencion, string> = {

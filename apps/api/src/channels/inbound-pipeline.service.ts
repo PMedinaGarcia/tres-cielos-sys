@@ -362,6 +362,7 @@ export class InboundPipelineService {
       externalThreadId: message.externalThreadId,
       texto: result.textoRespuesta,
       waContent: result.waContent ?? undefined,
+      waFollowUp: result.waFollowUp ?? undefined,
       plantillaUtilityId: result.waContent?.templateId,
       inReplyToExternalMessageId: message.externalMessageId,
     });

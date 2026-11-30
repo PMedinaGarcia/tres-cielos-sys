@@ -56,6 +56,18 @@ const HECHOS_HISTORIAL: TipoInteraccion[] = [
 
 const MAX_HISTORIAL = 2000;
 
+const avisoAsignacionInclude = {
+  where: { vigente: true },
+  orderBy: { creadoEn: "desc" as const },
+  take: 5,
+  select: {
+    usuarioDestinoId: true,
+    notificacionEstado: true,
+    notificacionDetalle: true,
+    notificacionEn: true,
+  },
+} satisfies Prisma.Cliente$asignacionesArgs;
+
 type ClienteListRowConHilo = ClienteListRow & {
   ultimoContactoEn: Date;
   estadoAtencion: string;
@@ -69,6 +81,7 @@ const detailInclude = {
   notas: { orderBy: { creadoEn: "desc" as const }, take: 50 },
   oportunidades: { orderBy: { actualizadoEn: "desc" as const } },
   conversaciones: { orderBy: { actualizadoEn: "desc" as const } },
+  asignaciones: avisoAsignacionInclude,
 } satisfies Prisma.ClienteInclude;
 
 @Injectable()
@@ -98,6 +111,7 @@ export class ClienteService {
           mensajes: { orderBy: { creadoEn: "desc" as const }, take: 1 },
         },
       },
+      asignaciones: avisoAsignacionInclude,
     } satisfies Prisma.ClienteInclude;
 
     if (query.orden === "prioridad") {
