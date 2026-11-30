@@ -1,3 +1,4 @@
+export * from "./asignacion";
 export * from "./auth";
 export * from "./catalog";
 export * from "./comercial-bot";

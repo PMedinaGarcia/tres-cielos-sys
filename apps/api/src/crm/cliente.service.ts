@@ -31,6 +31,11 @@ import type {
 import { OBJECT_STORAGE_PORT } from "../ports/tokens";
 import type { ObjectStoragePort } from "../ports/object-storage.port";
 import { ESTANCAMIENTO_MS } from "./inteligencia/playbook-evento";
+import type { ClienteListRow } from "./cliente.mapper";
+import { contarBandeja, ordenarPorPrioridad } from "./prioridad-bandeja";
+
+/** Ventana que se puntúa cuando la bandeja pide `orden=prioridad`. */
+const VENTANA_PRIORIDAD = 300;
 
 const HECHOS_HISTORIAL: TipoInteraccion[] = [
   "nota",
@@ -51,9 +56,16 @@ const HECHOS_HISTORIAL: TipoInteraccion[] = [
 
 const MAX_HISTORIAL = 2000;
 
+type ClienteListRowConHilo = ClienteListRow & {
+  ultimoContactoEn: Date;
+  estadoAtencion: string;
+  asesorAsignadoId: string | null;
+};
+
 const detailInclude = {
   identificadores: { orderBy: { creadoEn: "asc" as const } },
   tags: { include: { tag: true } },
+  asesorAsignado: { select: { nombre: true } },
   notas: { orderBy: { creadoEn: "desc" as const }, take: 50 },
   oportunidades: { orderBy: { actualizadoEn: "desc" as const } },
   conversaciones: { orderBy: { actualizadoEn: "desc" as const } },
@@ -75,20 +87,52 @@ export class ClienteService {
     const where: Prisma.ClienteWhereInput = {
       AND: [this.scopeWhere(actor), this.filtersWhere(query)],
     };
+    const include = {
+      tags: { include: { tag: true } },
+      asesorAsignado: { select: { nombre: true } },
+      oportunidades: { orderBy: { actualizadoEn: "desc" as const }, take: 1 },
+      conversaciones: {
+        orderBy: { actualizadoEn: "desc" as const },
+        take: 1,
+        include: {
+          mensajes: { orderBy: { creadoEn: "desc" as const }, take: 1 },
+        },
+      },
+    } satisfies Prisma.ClienteInclude;
+
+    if (query.orden === "prioridad") {
+      // La prioridad depende de SLA y del último mensaje: no se puede paginar en
+      // SQL, así que se puntúa una ventana acotada y se corta la página en memoria.
+      const ventana = await this.prisma!.cliente.findMany({
+        where,
+        include,
+        take: VENTANA_PRIORIDAD,
+      });
+      const hilos = ventana.map((row) => this.hiloDe(row));
+      const priorizadas = ordenarPorPrioridad(hilos);
+      const pagina = priorizadas.slice((page - 1) * pageSize, page * pageSize);
+      const flagged = await this.identidad?.clienteIdsConDuplicado(
+        pagina.map((p) => p.fila.clienteId),
+      );
+      return {
+        data: pagina.map(({ fila, prioridad }) => ({
+          ...toClienteListItem(fila.row, flagged?.has(fila.clienteId) ?? false),
+          prioridad,
+        })),
+        meta: {
+          page,
+          pageSize,
+          total: priorizadas.length,
+          ventana: ventana.length,
+          conteos: contarBandeja(hilos),
+        },
+      };
+    }
+
     const [rows, total] = await Promise.all([
       this.prisma!.cliente.findMany({
         where,
-        include: {
-          tags: { include: { tag: true } },
-          oportunidades: { orderBy: { actualizadoEn: "desc" as const }, take: 1 },
-          conversaciones: {
-            orderBy: { actualizadoEn: "desc" as const },
-            take: 1,
-            include: {
-              mensajes: { orderBy: { creadoEn: "desc" as const }, take: 1 },
-            },
-          },
-        },
+        include,
         orderBy: { ultimoContactoEn: "desc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -101,6 +145,30 @@ export class ClienteService {
     return {
       data: rows.map((row) => toClienteListItem(row, flagged.has(row.id))),
       meta: { page, pageSize, total },
+    };
+  }
+
+  /** Traduce la fila Prisma a los campos que puntúa `priorizarHilo`. */
+  private hiloDe(row: ClienteListRowConHilo) {
+    const opp = row.oportunidades?.[0];
+    const conv =
+      row.conversaciones?.find((c) => opp && c.oportunidadId === opp.id) ??
+      row.conversaciones?.[0];
+    const ultimo = conv?.mensajes?.[0];
+    return {
+      row,
+      clienteId: row.id,
+      estadoBot: conv?.estadoBot ?? null,
+      estadoAtencion: row.estadoAtencion,
+      asesorAsignadoId: row.asesorAsignadoId,
+      slaVenceEn: conv?.slaVenceEn?.toISOString() ?? null,
+      listoParaCotizar: opp?.listoParaCotizar ?? false,
+      propuestaEnviada: Boolean(opp?.propuestaEnviadaEn),
+      primerContactoHumano: Boolean(opp?.primerContactoHumanoEn),
+      calificado: opp?.calificacion === "calificado",
+      etapa: opp?.etapa ?? null,
+      esperandoRespuesta: ultimo?.direccion === "entrante",
+      ultimoContactoEn: row.ultimoContactoEn.toISOString(),
     };
   }
 

@@ -30,10 +30,11 @@ type MensajePreview = {
 
 type ConversacionListRow = Conversacion & { mensajes?: MensajePreview[] };
 
-type ClienteListRow = Cliente & {
+export type ClienteListRow = Cliente & {
   tags: Array<{ tag: { nombre: string } }>;
   oportunidades?: Oportunidad[];
   conversaciones?: ConversacionListRow[];
+  asesorAsignado?: { nombre: string } | null;
 };
 
 type ClienteDetailRow = Cliente & {
@@ -42,6 +43,7 @@ type ClienteDetailRow = Cliente & {
   notas: NotaCliente[];
   oportunidades: Oportunidad[];
   conversaciones: Conversacion[];
+  asesorAsignado?: { nombre: string } | null;
 };
 
 export function toClienteListItem(
@@ -83,6 +85,7 @@ export function toClienteListItem(
     conversacionId: conv?.id ?? null,
     estadoBot: conv?.estadoBot ?? null,
     asesorLockId: conv?.asesorLockId ?? null,
+    asesorAsignadoNombre: row.asesorAsignado?.nombre ?? null,
     ultimoMensaje: ultimoMensajeDe(conv),
   };
 }

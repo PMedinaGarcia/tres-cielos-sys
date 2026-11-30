@@ -16,11 +16,13 @@ import {
   ESTADO_ATENCION,
   COLA_CRM,
   ETAPA_COTIZACION,
+  ORDEN_BANDEJA,
   TIPO_EVENTO,
   VISITA_ESTADO,
   type EstadoAtencion,
   type ColaCrm,
   type EtapaCotizacion,
+  type OrdenBandeja,
   type TipoEventoCrm,
   type VisitaEstado,
 } from "@tres-cielos/shared";
@@ -29,6 +31,10 @@ export class ListClientesQueryDto {
   @IsOptional()
   @IsIn(ESTADO_ATENCION)
   estadoAtencion?: EstadoAtencion;
+
+  @IsOptional()
+  @IsIn(ORDEN_BANDEJA)
+  orden?: OrdenBandeja;
 
   @IsOptional()
   @IsString()
