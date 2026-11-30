@@ -133,6 +133,32 @@ describe("ClienteService", () => {
     });
   });
 
+  it("ignora el aviso huérfano de un asesor borrado", async () => {
+    // Al borrar un asesor la asignación queda con usuarioDestinoId en null.
+    // No debe romper la lista ni colarse como aviso del dueño actual.
+    prisma.cliente.findMany.mockResolvedValue([
+      clienteRow({
+        asesorAsignadoId: "ana",
+        asesorAsignado: { nombre: "Ana López" },
+        asignaciones: [
+          {
+            usuarioDestinoId: null,
+            notificacionEstado: "enviada",
+            notificacionDetalle: null,
+            notificacionEn: now,
+          },
+        ],
+      }),
+    ]);
+    prisma.cliente.count.mockResolvedValue(1);
+    const res = await service.list(asesor, { page: 1, pageSize: 20 });
+    expect(res.data[0]?.notificacionAsesor).toEqual({
+      estado: null,
+      detalle: null,
+      en: null,
+    });
+  });
+
   it("404 si el asesor no ve al cliente ajeno", async () => {
     prisma.cliente.findFirst.mockResolvedValue(null);
     await expect(service.getById(asesor, "cli-x")).rejects.toBeInstanceOf(
