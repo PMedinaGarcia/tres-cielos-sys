@@ -47,11 +47,14 @@ export function SeguimientoScreen() {
       try {
         const res = await listarSeguimiento(query);
         setData(res);
-        // El primer mes se abre solo: el resto queda colapsado por default.
+        // Solo el mes más inmediato se abre solo; el resto queda colapsado.
         setAbiertos((prev) => {
           const next = { ...prev };
+          const primero = res.data.meses[0]?.mes;
           for (const grupo of res.data.meses) {
-            if (next[grupo.mes] === undefined) next[grupo.mes] = true;
+            if (next[grupo.mes] === undefined) {
+              next[grupo.mes] = grupo.mes === primero;
+            }
           }
           return next;
         });
