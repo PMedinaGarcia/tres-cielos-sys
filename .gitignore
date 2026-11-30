@@ -66,3 +66,4 @@ docs/producto/entregables/*
 !docs/producto/entregables/flujo-v4-guion-completo.pdf
 !docs/producto/entregables/capturas/
 !docs/producto/entregables/capturas/**
+.dev.env

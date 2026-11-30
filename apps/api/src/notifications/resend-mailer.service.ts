@@ -13,7 +13,7 @@ export interface CorreoSaliente {
 }
 
 /**
- * Envío transaccional. Sin RESEND_API_KEY no hace nada:
+ * EnvÃ­o transaccional. Sin RESEND_API_KEY no hace nada:
  * el webhook de WhatsApp no debe depender del correo.
  */
 @Injectable()
@@ -23,7 +23,7 @@ export class ResendMailerService {
   async send(input: CorreoSaliente): Promise<{ ok: boolean }> {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey) {
-      this.logger.warn("RESEND_API_KEY ausente; el aviso por correo no se envió");
+      this.logger.warn("RESEND_API_KEY ausente; el aviso por correo no se enviÃ³");
       return { ok: false };
     }
     const from = process.env.RESEND_FROM?.trim() || RESEND_FROM_DEFAULT;
@@ -41,7 +41,7 @@ export class ResendMailerService {
         { idempotencyKey: input.idempotencyKey },
       );
       if (error) {
-        this.logger.error(`Resend rechazó el aviso: ${error.message}`);
+        this.logger.error(`Resend rechazÃ³ el aviso: ${error.message}`);
         return { ok: false };
       }
       return { ok: true };

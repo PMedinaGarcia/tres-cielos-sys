@@ -17,26 +17,26 @@ export interface AvisoCorreo {
 }
 
 const MOTIVOS: Record<string, string> = {
-  solicitud_usuario: "Pidió hablar con un asesor",
-  rerank_bajo: "La respuesta automática no fue suficiente",
-  sin_catalogo: "No hay paquete en catálogo",
-  sin_cita_rag: "No hay información para responder",
-  conflicto: "Conflicto en la conversación",
+  solicitud_usuario: "PidiÃ³ hablar con un asesor",
+  rerank_bajo: "La respuesta automÃ¡tica no fue suficiente",
+  sin_catalogo: "No hay paquete en catÃ¡logo",
+  sin_cita_rag: "No hay informaciÃ³n para responder",
+  conflicto: "Conflicto en la conversaciÃ³n",
   queja: "Queja",
-  descuento_fuera_catalogo: "Pidió un descuento fuera de catálogo",
-  sede_no_cubierta: "La sede no está cubierta",
-  ambiguedad: "La solicitud no quedó clara",
-  adjunto_no_soportado: "Envió un archivo que no podemos leer",
-  material_ocr_tarifas: "Envió material de tarifas",
-  proveedor_ia: "Fallo técnico del asistente",
-  cupo_ia: "Se alcanzó el límite de uso",
-  otro: "Requiere atención",
-  calificado: "El lead quedó calificado",
-  listo_para_cotizar: "El lead está listo para cotizar",
+  descuento_fuera_catalogo: "PidiÃ³ un descuento fuera de catÃ¡logo",
+  sede_no_cubierta: "La sede no estÃ¡ cubierta",
+  ambiguedad: "La solicitud no quedÃ³ clara",
+  adjunto_no_soportado: "EnviÃ³ un archivo que no podemos leer",
+  material_ocr_tarifas: "EnviÃ³ material de tarifas",
+  proveedor_ia: "Fallo tÃ©cnico del asistente",
+  cupo_ia: "Se alcanzÃ³ el lÃ­mite de uso",
+  otro: "Requiere atenciÃ³n",
+  calificado: "El lead quedÃ³ calificado",
+  listo_para_cotizar: "El lead estÃ¡ listo para cotizar",
   sin_disponibles: "No hay asesores disponibles",
   todos_en_tope: "Los asesores llegaron a su tope",
   dueno_inactivo: "El asesor anterior ya no puede recibir leads",
-  sla_vencido: "Se venció la ventana de contacto",
+  sla_vencido: "Se venciÃ³ la ventana de contacto",
 };
 
 type ConvAviso = {
@@ -55,7 +55,7 @@ type ConvAviso = {
 
 /**
  * Avisa por correo cuando un mensaje ya es de un asesor.
- * Con dueño, un correo por mensaje. Sin dueño, a los coordinadores de la sede.
+ * Con dueÃ±o, un correo por mensaje. Sin dueÃ±o, a los coordinadores de la sede.
  */
 @Injectable()
 export class AsesorAlertService {
@@ -86,7 +86,7 @@ export class AsesorAlertService {
     const clave = `mensaje:${input.canal}:${input.externalMessageId}`;
     if (this.yaEnviado(clave)) return;
     if (!this.prisma) {
-      this.logger.warn("Sin base de datos; el aviso por correo no se envió");
+      this.logger.warn("Sin base de datos; el aviso por correo no se enviÃ³");
       return;
     }
 
@@ -213,7 +213,7 @@ export class AsesorAlertService {
     if (ok.ok) this.marcar(clave);
   }
 
-  /** Cola sin dueño: coordinadores de la sede, nunca el equipo completo. */
+  /** Cola sin dueÃ±o: coordinadores de la sede, nunca el equipo completo. */
   async avisarCola(input: {
     conversacionId: string;
     sedeId: string;
@@ -344,14 +344,14 @@ function armarCuerpo(input: {
   enlace: string | null;
 }): { html: string; text: string; nombreCorto: string } {
   const nombre = input.nombre;
-  const nombreCorto = nombre.length > 80 ? `${nombre.slice(0, 77)}…` : nombre;
+  const nombreCorto = nombre.length > 80 ? `${nombre.slice(0, 77)}Â…` : nombre;
   const extracto = recortar(input.texto);
-  const motivo = input.motivo ? (MOTIVOS[input.motivo] ?? "Requiere atención") : null;
+  const motivo = input.motivo ? (MOTIVOS[input.motivo] ?? "Requiere atenciÃ³n") : null;
   const telefono = input.telefono?.trim() || null;
 
   const lineas = [
     `Tienes un mensaje nuevo de ${nombre}.`,
-    telefono ? `Teléfono: ${telefono}` : null,
+    telefono ? `TelÃ©fono: ${telefono}` : null,
     motivo ? `Motivo: ${motivo}` : null,
     "",
     extracto,
@@ -361,7 +361,7 @@ function armarCuerpo(input: {
 
   const htmlPartes = [
     `<p>Tienes un mensaje nuevo de <strong>${esc(nombre)}</strong>.</p>`,
-    telefono ? `<p>Teléfono: ${esc(telefono)}</p>` : "",
+    telefono ? `<p>TelÃ©fono: ${esc(telefono)}</p>` : "",
     motivo ? `<p>Motivo: ${esc(motivo)}</p>` : "",
     `<blockquote style="margin:16px 0;padding-left:12px;border-left:3px solid #b45309">${esc(extracto)}</blockquote>`,
     input.enlace
@@ -380,7 +380,7 @@ function recortar(texto: string): string {
   const limpio = texto.trim();
   if (!limpio) return "(sin texto)";
   if (limpio.length <= EXTRACTO_MAX) return limpio;
-  return `${limpio.slice(0, EXTRACTO_MAX - 3)}…`;
+  return `${limpio.slice(0, EXTRACTO_MAX - 3)}Â…`;
 }
 
 function esc(valor: string): string {
