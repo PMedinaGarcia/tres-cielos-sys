@@ -1,6 +1,8 @@
 import {
   anioTarifaPublicada,
   FECHA_ESTADO_LABEL,
+  REINICIAR_FLUJO_PAYLOAD,
+  REINICIO_ESPERAR_PAYLOAD,
   REINICIO_GUION_PAYLOAD,
   SEDE_ID,
   SEDE_NOMBRE,
@@ -715,16 +717,39 @@ export function parseRangoPresupuestoFuera(
   return null;
 }
 
+function fraseExacta(texto: string): string {
+  return stripAccents(texto.trim().toLowerCase())
+    .replace(/[.!?]+$/g, "")
+    .trim();
+}
+
 /** Reinicio explícito del guion v4 ya escalado. No matchea frases más largas. */
 export function isReinicioGuion(
   texto: string,
   buttonPayload?: string | null,
 ): boolean {
   if (buttonPayload?.trim() === REINICIO_GUION_PAYLOAD) return true;
-  const t = stripAccents(texto.trim().toLowerCase())
-    .replace(/[.!?]+$/g, "")
-    .trim();
+  const t = fraseExacta(texto);
   return t === "inicio" || t === "volver al inicio";
+}
+
+/** Continuar, REINICIAR o el payload de la plantilla de cierre. No matchea frases más largas. */
+export function isReinicioPrueba(
+  texto: string,
+  buttonPayload?: string | null,
+): boolean {
+  if (buttonPayload?.trim() === REINICIAR_FLUJO_PAYLOAD) return true;
+  const t = fraseExacta(texto);
+  return t === "reiniciar" || t === "continuar" || t === "reiniciar prueba";
+}
+
+/** Esperar deja el hilo cerrado. No matchea frases más largas. */
+export function isEsperaCierre(
+  texto: string,
+  buttonPayload?: string | null,
+): boolean {
+  if (buttonPayload?.trim() === REINICIO_ESPERAR_PAYLOAD) return true;
+  return fraseExacta(texto) === "esperar";
 }
 
 export function parseCtaGuion(texto: string): CtaGuion | null {

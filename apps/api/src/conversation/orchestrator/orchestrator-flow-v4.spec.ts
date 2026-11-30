@@ -18,8 +18,10 @@ import { NurtureWorkerService } from "../nurture/nurture.worker";
 import type { CatalogToolsService } from "../../tools-catalog/catalog-tools.service";
 import { flowConfig } from "../__tests__/flow-config";
 import {
-  REINICIAR_FLUJO_LINEA,
   REINICIAR_FLUJO_PAYLOAD,
+  REINICIO_ESPERAR_PAYLOAD,
+  REINICIO_GUION_PAYLOAD,
+  REINICIO_PRUEBA_CUERPO,
 } from "@tres-cielos/shared";
 import {
   COPY_V4_B1,
@@ -27,6 +29,7 @@ import {
   COPY_V4_HANDOFF_VISITA,
   COPY_V4_NOMBRE,
   COPY_V4_PDF,
+  COPY_REINICIO_ESPERAR,
   COPY_V4_PRESUPUESTO_CIERRE,
 } from "../script/script-v4.copy";
 
@@ -207,10 +210,16 @@ describe("Orchestrator v4 (fecha → nombre → PDF → CTA)", () => {
     const { turn } = await hastaCta(orch, "v4-reset-visita");
     const cierre = await turn("m4", "Conocer Tres Cielos", "accion.visita");
     expect(cierre.textoRespuesta).toContain(COPY_V4_HANDOFF_VISITA("Ana"));
-    expect(cierre.textoRespuesta).toContain(REINICIAR_FLUJO_LINEA);
+    expect(cierre.textoRespuesta).toContain(REINICIO_PRUEBA_CUERPO);
     expect(cierre.waContent?.kind).toBe("quick-reply");
+    expect(cierre.waContent?.templateId).toBe("canal.handoff_visita");
     expect(cierre.waContent?.buttons?.map((btn) => btn.id)).toEqual([
+      REINICIO_GUION_PAYLOAD,
+    ]);
+    expect(cierre.waFollowUp?.templateId).toBe("canal.reinicio_prueba");
+    expect(cierre.waFollowUp?.buttons?.map((btn) => btn.id)).toEqual([
       REINICIAR_FLUJO_PAYLOAD,
+      REINICIO_ESPERAR_PAYLOAD,
     ]);
     const again = await turn("m5", "REINICIAR");
     expect(again.estadoBot).toBe("activo");
@@ -288,10 +297,12 @@ describe("Orchestrator v4 (fecha → nombre → PDF → CTA)", () => {
     await turn("m4", "Estamos fuera de tu presupuesto", "accion.fuera_presupuesto");
     const cierre = await turn("m5", "250-300 mil", "presupuesto.r250_300");
     expect(cierre.textoRespuesta).toContain(COPY_V4_PRESUPUESTO_CIERRE);
-    expect(cierre.textoRespuesta).toContain(REINICIAR_FLUJO_LINEA);
-    expect(cierre.waContent?.buttons?.map((btn) => btn.id)).toContain(
+    expect(cierre.textoRespuesta).toContain(REINICIO_PRUEBA_CUERPO);
+    expect(cierre.waContent?.body).not.toContain(REINICIO_PRUEBA_CUERPO);
+    expect(cierre.waFollowUp?.buttons?.map((btn) => btn.id)).toEqual([
       REINICIAR_FLUJO_PAYLOAD,
-    );
+      REINICIO_ESPERAR_PAYLOAD,
+    ]);
     const again = await turn("m6", "Reiniciar prueba", REINICIAR_FLUJO_PAYLOAD);
     expect(again.textoRespuesta).toBe(COPY_V4_B1);
     expect(again.waContent?.templateId).toBe("guion.fecha_ventana");
@@ -299,6 +310,32 @@ describe("Orchestrator v4 (fecha → nombre → PDF → CTA)", () => {
     const conv = await store.findById(again.conversacionId);
     expect(conv?.camposCapturados.rutaComercial).toBeFalsy();
     expect(conv?.camposCapturados.nombre).toBeFalsy();
+  });
+
+  it("con FIELD_TEST_RESET, Esperar no reinicia y una duda sigue el hilo", async () => {
+    const { orch, store } = buildOrchestratorV4({
+      fieldTestReset: true,
+      rag: ragOk("Hay capilla en el jardín."),
+    });
+    const { turn } = await hastaCta(orch, "v4-esperar-visita");
+    await turn("m4", "Conocer Tres Cielos", "accion.visita");
+    const quieto = await turn("m5", "Esperar", REINICIO_ESPERAR_PAYLOAD);
+    expect(quieto.textoRespuesta).toBe(COPY_REINICIO_ESPERAR);
+    expect(quieto.estadoBot).toBe("escalado");
+    expect(quieto.waFollowUp).toBeUndefined();
+    const conv = await store.findById(quieto.conversacionId);
+    expect(conv?.camposCapturados.nombre).toBe("Ana");
+    expect(conv?.estadoBot).toBe("escalado");
+
+    const { turn: turnDuda } = await hastaCta(orch, "v4-duda-con-reset");
+    await turnDuda("m4", "Conocer Tres Cielos", "accion.visita");
+    const duda = await turnDuda("m5", "política de estacionamiento");
+    expect(duda.ruta).toBe("rag");
+    expect(duda.textoRespuesta).toContain("capilla");
+    expect(duda.pasoGuion).not.toBe("fecha_ventana");
+    const convDuda = await store.findById(duda.conversacionId);
+    expect(convDuda?.camposCapturados.nombre).toBe("Ana");
+    expect(convDuda?.estadoBot).toBe("escalado");
   });
 
   it("tras el cierre de presupuesto, una pregunta sigue por RAG y no por el hold", async () => {

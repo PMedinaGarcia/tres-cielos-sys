@@ -1,0 +1,14 @@
+{
+  "friendly_name": "canal_reinicio_prueba",
+  "language": "es",
+  "variables": {},
+  "types": {
+    "twilio/quick-reply": {
+      "body": "Si quieres recorrer de nuevo las opciones, toca Continuar. Si prefieres esperar al ejecutivo, toca Esperar.",
+      "actions": [
+        { "id": "reiniciar_flujo", "title": "Continuar" },
+        { "id": "reinicio.esperar", "title": "Esperar" }
+      ]
+    }
+  }
+}

@@ -54,6 +54,8 @@ export interface OutboundMessage {
   plantillaUtilityId?: string;
   inReplyToExternalMessageId?: string;
   waContent?: import("@tres-cielos/shared").WaContent;
+  /** Se envía después del cierre y de los PDF. */
+  waFollowUp?: import("@tres-cielos/shared").WaContent;
   /** Adjuntos del asesor (bandeja) fuera del guion WA. */
   mediaFiles?: OutboundMediaFile[];
 }
@@ -72,4 +74,5 @@ export interface TurnResult {
   registroConsultaCatalogoId?: string | null;
   pasoGuion?: string;
   waContent?: import("@tres-cielos/shared").WaContent | null;
+  waFollowUp?: import("@tres-cielos/shared").WaContent | null;
 }

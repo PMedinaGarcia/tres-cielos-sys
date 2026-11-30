@@ -26,6 +26,10 @@ export const COPY_V4_PRESUPUESTO_FUERA_RETRY =
 export const COPY_V4_PRESUPUESTO_CIERRE =
   "Gracias por compartirlo, un ejecutivo se pondrá en contacto contigo.";
 
+/** Respuesta al botón Esperar: el hilo queda cerrado y no se vuelve a pedir reinicio. */
+export const COPY_REINICIO_ESPERAR =
+  "Perfecto. Aquí quedamos. El ejecutivo sigue tu caso.";
+
 export const HANDOFF_VISITA_CUERPO =
   "Un ejecutivo te contactará a la brevedad posible para agendar tu visita.";
 
