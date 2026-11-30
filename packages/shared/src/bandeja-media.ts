@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Límite por archivo en bandeja (asesor ? cliente). */
+/** LÃ­mite por archivo en bandeja (asesor ? cliente). */
 export const BANDEJA_ADJUNTO_MAX_BYTES = 25 * 1024 * 1024 * 1024;
 
 /** Twilio / WhatsApp: media directo (MediaUrl). */

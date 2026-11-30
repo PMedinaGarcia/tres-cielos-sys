@@ -23,7 +23,7 @@ function ficha(over: {
     asesorLockId: over.asesorLockId ?? null,
     cliente: {
       id: "cli-1",
-      nombre: over.nombre === undefined ? "Ana López" : over.nombre,
+      nombre: over.nombre === undefined ? "Ana LÃ³pez" : over.nombre,
       telefono: over.telefono === undefined ? "+5215511111111" : over.telefono,
       nombrePerfilCanal: null,
       asesorAsignadoId: over.asesorAsignadoId ?? null,
@@ -63,7 +63,7 @@ function aviso(id: string, over: { sandbox?: boolean; texto?: string } = {}) {
     conversacionId: "conv-1",
     canal: "whatsapp",
     externalMessageId: id,
-    texto: over.texto ?? "Hola, sigo aquí",
+    texto: over.texto ?? "Hola, sigo aquÃ­",
     sandbox: over.sandbox,
   };
 }
@@ -81,7 +81,7 @@ describe("AsesorAlertService", () => {
     jest.useRealTimers();
   });
 
-  it("envía cada mensaje al asesor dueño y no repite el mismo id", async () => {
+  it("envÃ­a cada mensaje al asesor dueÃ±o y no repite el mismo id", async () => {
     const send = correoMock();
     const svc = new AsesorAlertService(
       { send } as unknown as ResendMailerService,
@@ -99,7 +99,7 @@ describe("AsesorAlertService", () => {
     expect(send.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         to: ["ana@tres.mx"],
-        subject: "Nuevo mensaje de Ana López",
+        subject: "Nuevo mensaje de Ana LÃ³pez",
         idempotencyKey: "mensaje:whatsapp:m1",
       }),
     );
@@ -108,7 +108,7 @@ describe("AsesorAlertService", () => {
     expect(send.mock.calls[1][0].idempotencyKey).toBe("mensaje:whatsapp:m2");
   });
 
-  it("sin dueño avisa a los coordinadores de la sede y agrupa 2 minutos", async () => {
+  it("sin dueÃ±o avisa a los coordinadores de la sede y agrupa 2 minutos", async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-11-01T18:00:00Z"));
     const send = correoMock();
@@ -148,7 +148,7 @@ describe("AsesorAlertService", () => {
     expect(send.mock.calls[0][0].to).toEqual(["coord@tres.mx"]);
   });
 
-  it("no envía en sandbox", async () => {
+  it("no envÃ­a en sandbox", async () => {
     const send = correoMock();
     const svc = new AsesorAlertService(
       { send } as unknown as ResendMailerService,
@@ -186,7 +186,7 @@ describe("AsesorAlertService", () => {
     );
     await svc.avisar(aviso("m1", { texto: "a".repeat(600) }));
     const html = send.mock.calls[0][0].html as string;
-    expect(html).toContain(`${"a".repeat(497)}…`);
+    expect(html).toContain(`${"a".repeat(497)}Â…`);
     expect(html).not.toContain("a".repeat(500));
   });
 });

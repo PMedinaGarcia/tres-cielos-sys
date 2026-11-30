@@ -155,7 +155,6 @@ export function Hilo({
               oportunidadId={cliente.oportunidadId}
               nombreCliente={nombreCliente}
               duenoNombre={cliente.asesorAsignadoNombre ?? null}
-              align="left"
               onDone={onAsignado}
               triggerClassName="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium text-ink/70 ring-1 ring-white/80 transition hover:bg-white hover:text-teal"
             >

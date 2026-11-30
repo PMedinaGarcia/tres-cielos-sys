@@ -128,7 +128,7 @@ export class BandejaService {
     if (claimed === false) {
       throw conflict(
         "OWNERSHIP_CONFLICT",
-        "Otro asesor ya tomó este hilo",
+        "Otro asesor ya tomÃ³ este hilo",
       );
     }
     return {

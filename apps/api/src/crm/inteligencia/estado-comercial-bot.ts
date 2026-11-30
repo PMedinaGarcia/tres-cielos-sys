@@ -53,7 +53,7 @@ export type ResumenComercialInput = {
 
 const TIPO_EVENTO_LABEL: Record<string, string> = {
   boda: "Boda",
-  xv: "XV años",
+  xv: "XV aÃ±os",
   corporativo: "Corporativo",
   social: "Social",
   otro: "Otro",
@@ -88,7 +88,7 @@ export function derivarResumenComercialBot(
     capturaFecha(input),
     capturaPresupuesto(input, presupuesto),
     capturaAccion(input, cta, ruta),
-    capturaTexto(input, "ocasion", "Ocasión", labelOcasion(input)),
+    capturaTexto(input, "ocasion", "OcasiÃ³n", labelOcasion(input)),
     capturaTexto(input, "aforo", "Aforo", labelAforo(input)),
     capturaTexto(input, "sede", "Sede", labelSede(input)),
   ];
@@ -361,7 +361,7 @@ function capturaAccion(
   if (VISITA_MOVIDA.has(input.visitaEstado)) {
     return {
       id: "accion",
-      etiqueta: "Acción siguiente",
+      etiqueta: "AcciÃ³n siguiente",
       valor: visitaEtiqueta(input.visitaEstado),
       estado: "ok",
     };
@@ -376,7 +376,7 @@ function capturaAccion(
   }
   const visita = visitaEtiqueta(input.visitaEstado);
   if (visita) {
-    return { id: "accion", etiqueta: "Acción siguiente", valor: visita, estado: "ok" };
+    return { id: "accion", etiqueta: "AcciÃ³n siguiente", valor: visita, estado: "ok" };
   }
   if (ruta) {
     return {
@@ -396,7 +396,7 @@ function capturaAccion(
   }
   return {
     id: "accion",
-    etiqueta: "Acción siguiente",
+    etiqueta: "AcciÃ³n siguiente",
     valor: null,
     estado: "pendiente",
   };
@@ -422,7 +422,7 @@ function relatoVisitaMovida(estado: string): Relato | null {
     };
   }
   if (estado === "no_asistio") {
-    return { titulo: "No asistió", siguienteParaAsesor: "Reagendar visita" };
+    return { titulo: "No asistiÃ³", siguienteParaAsesor: "Reagendar visita" };
   }
   return null;
 }
@@ -437,7 +437,7 @@ function subtituloDe(
     .map((c) => c.etiqueta.toLocaleLowerCase("es-MX"));
   const falta = faltan.length > 0 ? `falta ${listaHumana(faltan)}` : null;
   const paso = pasoLabel && pasoLabel !== titulo ? pasoLabel : null;
-  if (paso && falta) return `${paso} · ${falta}`;
+  if (paso && falta) return `${paso} Â· ${falta}`;
   if (paso) return paso;
   if (falta) return falta.charAt(0).toUpperCase() + falta.slice(1);
   return null;

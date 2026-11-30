@@ -35,7 +35,7 @@ export interface DecisionAsignacion {
 
 /**
  * Menor carga sin contactar, ponderada por peso.
- * Desempata por abiertas y por quiÈn lleva m·s tiempo sin recibir un lead.
+ * Desempata por abiertas y por qui√©n lleva m√°s tiempo sin recibir un lead.
  */
 export function elegirAsesor(input: {
   candidatos: CandidatoCarga[];
@@ -94,9 +94,9 @@ export function elegirAsesor(input: {
 }
 
 /**
- * RazÛn por la que un asesor no puede recibir el lead en este momento.
+ * Raz√≥n por la que un asesor no puede recibir el lead en este momento.
  * Exportada para que el picker manual explique descartes con el mismo criterio
- * que usa el reparto autom·tico.
+ * que usa el reparto autom√°tico.
  */
 export function descartar(c: CandidatoCarga, excluirId: string | null): string | null {
   if (excluirId && c.id === excluirId) return "excluido";

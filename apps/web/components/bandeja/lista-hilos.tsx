@@ -106,7 +106,7 @@ export function ListaHilos({
         </div>
 
         {conteos ? (
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-tight text-ink/45">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-tight">
             <Conteo activo={conteos.urgentes > 0} tono="red">
               {conteos.urgentes} urgentes
             </Conteo>
@@ -123,7 +123,7 @@ export function ListaHilos({
               </>
             ) : null}
             <Sep />
-            <span className="tabular-nums">{conteos.abiertos} abiertos</span>
+            <span className="tabular-nums text-ink/50">{conteos.abiertos} abiertos</span>
           </p>
         ) : null}
 
@@ -135,9 +135,9 @@ export function ListaHilos({
           aria-label="Buscar clientes"
         />
 
-        <div className="flex items-center gap-1.5">
+        <div className="space-y-1.5">
           <div
-            className="flex shrink-0 rounded-lg bg-white/35 p-0.5"
+            className="inline-flex rounded-lg bg-white/35 p-0.5"
             role="group"
             aria-label="Orden de la bandeja"
           >
@@ -148,7 +148,7 @@ export function ListaHilos({
               Recientes
             </OrdenBtn>
           </div>
-          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-wrap gap-1">
             <Chip active={cola === ""} onClick={() => onCola("")}>
               Todos
             </Chip>
@@ -231,7 +231,7 @@ function Chip({
     <button
       type="button"
       onClick={onClick}
-      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] ${
+      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
         active ? "bg-white font-medium text-teal shadow-sm" : "text-ink/55 hover:bg-white/50"
       }`}
     >

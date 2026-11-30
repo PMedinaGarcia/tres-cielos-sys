@@ -32,7 +32,7 @@ import { OBJECT_STORAGE_PORT } from "../ports/tokens";
 import type { ObjectStoragePort } from "../ports/object-storage.port";
 import { ESTANCAMIENTO_MS } from "./inteligencia/playbook-evento";
 import type { ClienteListRow } from "./cliente.mapper";
-import { contarBandeja, ordenarPorPrioridad } from "./prioridad-bandeja";
+import { contarBandeja, ordenarPorPrioridad, priorizarHilo } from "./prioridad-bandeja";
 
 /** Ventana que se puntúa cuando la bandeja pide `orden=prioridad`. */
 const VENTANA_PRIORIDAD = 300;
@@ -183,11 +183,15 @@ export class ClienteService {
     const flagged =
       (await this.identidad?.clienteIdsConDuplicado([row.id])) ??
       new Set<string>();
+    const hilo = this.hiloDe(row as unknown as ClienteListRowConHilo);
     return {
-      data: toClienteDetail(row, {
-        vinculos,
-        tieneDuplicado: flagged.has(row.id) || vinculos.length > 0,
-      }),
+      data: {
+        ...toClienteDetail(row, {
+          vinculos,
+          tieneDuplicado: flagged.has(row.id) || vinculos.length > 0,
+        }),
+        prioridad: priorizarHilo(hilo),
+      },
     };
   }
 

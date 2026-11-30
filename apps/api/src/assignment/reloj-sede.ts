@@ -41,7 +41,7 @@ export function relojEnZona(
   return { dia, minutos: hour * 60 + minute };
 }
 
-/** Inicio del día civil de la sede, en instante UTC. */
+/** Inicio del dÃ­a civil de la sede, en instante UTC. */
 export function inicioDelDia(timeZone: string, now = new Date()): Date {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,

@@ -6,11 +6,14 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 const DESCARTE_LABEL: Record<string, string> = {
   excluido: "Excluido",
@@ -32,7 +35,6 @@ type Props = {
   children?: ReactNode;
   triggerClassName?: string;
   onDone?: (mensaje: string) => void;
-  align?: "left" | "right";
 };
 
 export function AsignarLead({
@@ -43,7 +45,6 @@ export function AsignarLead({
   children,
   triggerClassName,
   onDone,
-  align = "right",
 }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -53,6 +54,10 @@ export function AsignarLead({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const idPanel = useId();
+  const [posicion, setPosicion] = useState<CSSProperties>({});
+  const [montado, setMontado] = useState(false);
+
+  useEffect(() => setMontado(true), []);
 
   const {
     candidatos,
@@ -62,6 +67,51 @@ export function AsignarLead({
     errorAsignar,
     errorSoltar,
   } = useAsignarLead({ clienteId, oportunidadId, enabled: abierto });
+
+
+  /**
+   * La lista vive en una columna angosta, con scroll y con `backdrop-filter`,
+   * así que el panel se monta en el body y se ancla al viewport. Se elige el
+   * lado con más espacio y se limita por ese espacio, no por el alto actual:
+   * el contenido (lista de asesores) llega después de la primera medición.
+   */
+  const reposicionar = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const t = trigger.getBoundingClientRect();
+    const margen = 12;
+    const holgura = 6;
+    const ancho = Math.min(336, window.innerWidth - margen * 2);
+    const left = Math.max(margen, Math.min(t.right - ancho, window.innerWidth - ancho - margen));
+    const abajo = window.innerHeight - t.bottom - holgura - margen;
+    const arriba = t.top - holgura - margen;
+    const base = { position: "fixed" as const, left, width: ancho, zIndex: 60 };
+    if (abajo >= arriba) {
+      setPosicion({ ...base, top: t.bottom + holgura, maxHeight: Math.max(abajo, 240) });
+    } else {
+      setPosicion({
+        ...base,
+        bottom: Math.max(margen, window.innerHeight - t.top + holgura),
+        maxHeight: Math.max(arriba, 240),
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!abierto) return;
+    reposicionar();
+    const panel = panelRef.current;
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reposicionar);
+    if (panel && observer) observer.observe(panel);
+    window.addEventListener("resize", reposicionar);
+    window.addEventListener("scroll", reposicionar, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", reposicionar);
+      window.removeEventListener("scroll", reposicionar, true);
+    };
+  }, [abierto, reposicionar, candidatos.data]);
 
   const cerrar = useCallback(() => {
     setAbierto(false);
@@ -143,7 +193,7 @@ export function AsignarLead({
   }
 
   return (
-    <div className="relative">
+    <>
       <button
         ref={triggerRef}
         type="button"
@@ -159,18 +209,18 @@ export function AsignarLead({
         {children ?? "Asignar"}
       </button>
 
-      {abierto ? (
+      {abierto && montado
+        ? createPortal(
         <div
           ref={panelRef}
           id={idPanel}
           role="dialog"
           aria-label={`Asignar ${nombreCliente}`}
+          style={posicion}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute top-[calc(100%+6px)] z-40 w-[21rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-[0_18px_50px_rgba(26,39,64,0.16)] backdrop-blur-xl ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
+          className="z-50 flex flex-col overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-[0_18px_50px_rgba(26,39,64,0.16)] backdrop-blur-xl"
         >
-          <header className="border-b border-ink/[0.06] px-3.5 pb-2.5 pt-3">
+          <header className="shrink-0 border-b border-ink/[0.06] px-3.5 pb-2.5 pt-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink/40">
               Asignar lead
             </p>
@@ -229,7 +279,7 @@ export function AsignarLead({
               ) : null}
 
               <ul
-                className="max-h-64 overflow-y-auto px-1.5 py-1.5"
+                className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5"
                 role="listbox"
                 aria-label="Asesores"
               >
@@ -248,7 +298,7 @@ export function AsignarLead({
                 ) : null}
               </ul>
 
-              <div className="border-t border-ink/[0.06] px-2.5 py-2">
+              <div className="shrink-0 border-t border-ink/[0.06] px-2.5 py-2">
                 {motivoAbierto ? (
                   <input
                     className="glass-input-sm mb-2"
@@ -301,9 +351,11 @@ export function AsignarLead({
               </div>
             </>
           )}
-        </div>
-      ) : null}
-    </div>
+        </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 

@@ -103,8 +103,8 @@ export function HiloRow({ row, active, onSelect, puedeAsignar, onAsignado }: Pro
                   {prioridad.etiqueta}
                 </span>
               ) : null}
-              {etapa && etapa !== prioridad?.etiqueta ? (
-                <span className="min-w-0 truncate text-[10px] text-ink/40">
+              {etapa && !esRuido(etapa, prioridad?.etiqueta) ? (
+                <span className="min-w-0 truncate text-[10px] text-ink/45">
                   {etapa}
                 </span>
               ) : null}
@@ -193,4 +193,17 @@ function iniciales(nombre: string): string {
   if (parts.length === 0 || nombre === "Sin nombre") return "?";
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
   return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
+/**
+ * El título comercial del bot repite el badge ("Listo para cotizar — 350–499 mil"
+ * junto a "Listo para cotizar"). Se oculta cuando aporta poco y se deja cuando
+ * agrega información distinta, como la etapa del pipeline.
+ */
+function esRuido(etapa: string, etiqueta: string | undefined): boolean {
+  if (!etiqueta) return false;
+  const normal = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const e = normal(etapa);
+  const p = normal(etiqueta);
+  return e === p || e.startsWith(p) || e.includes("—") || e.length > 28;
 }

@@ -261,7 +261,8 @@ export function BandejaScreen() {
       {aviso ? (
         <p
           role="status"
-          className="mb-2 animate-rise rounded-lg bg-teal/[0.09] px-3 py-1.5 text-[11px] font-medium text-teal"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-5 z-50 mx-auto w-fit max-w-[92vw] animate-rise rounded-full bg-teal-dark px-4 py-2 text-center text-xs font-medium text-white shadow-glass-lg"
         >
           {aviso}
         </p>
