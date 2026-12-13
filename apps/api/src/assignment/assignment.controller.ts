@@ -50,7 +50,7 @@ export class AssignmentController {
   }
 
   @Post("asignaciones/aviso")
-  @Roles("admin")
+  @Roles("coordinador", "admin")
   async reenviar(
     @CurrentUser() actor: PanelUser,
     @Body() body: { oportunidadId?: string },

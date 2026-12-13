@@ -36,6 +36,42 @@ describe("RolesGuard", () => {
     ]);
   });
 
+  it("403 a un asesor en rutas de coordinador y admin", () => {
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue(["coordinador", "admin"]),
+    } as unknown as Reflector;
+    const guard = new RolesGuard(reflector);
+    const asesor: PanelUser = {
+      userId: "u",
+      email: "a@x.co",
+      name: "A",
+      role: "asesor",
+      sedeIds: [],
+      orgId: "o",
+      flags: { activo: true, disponible: true },
+    };
+    expect(() => guard.canActivate(ctx(asesor))).toThrow(ForbiddenException);
+  });
+
+  it("permite coordinador y admin en la misma ruta", () => {
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue(["coordinador", "admin"]),
+    } as unknown as Reflector;
+    const guard = new RolesGuard(reflector);
+    const coordinador: PanelUser = {
+      userId: "c",
+      email: "c@x.co",
+      name: "C",
+      role: "coordinador",
+      sedeIds: ["sede-1"],
+      orgId: "o",
+      flags: { activo: true, disponible: true },
+    };
+    const admin: PanelUser = { ...coordinador, userId: "a", role: "admin" };
+    expect(guard.canActivate(ctx(coordinador))).toBe(true);
+    expect(guard.canActivate(ctx(admin))).toBe(true);
+  });
+
   it("permite admin", () => {
     const reflector = {
       getAllAndOverride: jest.fn().mockReturnValue(["admin"]),

@@ -1,3 +1,4 @@
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { AssignmentEngine } from "./assignment-engine.service";
 
 const SEDE = "sede-tequesquitengo";
@@ -593,5 +594,123 @@ describe("AssignmentEngine — recomendación y disponibilidad", () => {
     const res = await engine.candidatos(actor, { clienteId: "cli-1" });
     expect(res.recomendadoId).toBeNull();
     expect(res.motivoRecomendacion).toContain("Ningún asesor disponible");
+  });
+});
+
+describe("AssignmentEngine — presionar asesor", () => {
+  const prevDb = process.env.DATABASE_URL;
+  const SEDE_A = "sede-tequesquitengo";
+
+  beforeEach(() => {
+    process.env.DATABASE_URL = "postgresql://test";
+  });
+
+  afterEach(() => {
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+  });
+
+  const coordinador = {
+    userId: "coord",
+    email: "c@x.mx",
+    name: "Coord",
+    role: "coordinador" as const,
+    sedeIds: [SEDE_A],
+    orgId: "org",
+    flags: { activo: true, disponible: true },
+  };
+
+  function prismaAviso() {
+    const tx = {
+      asignacion: {
+        findFirst: jest.fn(async () => ({
+          id: "as-1",
+          usuarioDestinoId: "ana",
+        })),
+        update: jest.fn(),
+        create: jest.fn(),
+      },
+    };
+    return {
+      tx,
+      prisma: {
+        oportunidad: {
+          findUnique: jest.fn(async () => ({
+            id: "opp-1",
+            clienteId: "cli-1",
+            asesorAsignadoId: "ana",
+            cliente: { id: "cli-1", sedeInteresId: SEDE_A, asesorAsignadoId: "ana" },
+            conversaciones: [{ id: "conv-1" }],
+          })),
+        },
+        asignacion: { updateMany: jest.fn(async () => ({ count: 1 })) },
+        interaccion: { create: jest.fn(async () => ({ id: "int-1" })) },
+        $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+      },
+    };
+  }
+
+  it("un asesor no puede presionar", async () => {
+    const { prisma } = prismaAviso();
+    const engine = new AssignmentEngine(prisma as never, {
+      avisarAsignacion: jest.fn(),
+    } as never);
+    await expect(
+      engine.reenviarAviso(
+        { ...coordinador, role: "asesor", userId: "ana" },
+        "opp-1",
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("el coordinador reenvía el aviso, registra la presión y emite realtime", async () => {
+    const { prisma } = prismaAviso();
+    const avisarAsignacion = jest.fn(async () => ({
+      estado: "enviada" as const,
+      detalle: null,
+    }));
+    const emit = jest.fn();
+    const engine = new AssignmentEngine(
+      prisma as never,
+      { avisarAsignacion } as never,
+      undefined,
+      { emit } as never,
+    );
+    const res = await engine.reenviarAviso(coordinador, "opp-1");
+    expect(res.estado).toBe("enviada");
+    expect(avisarAsignacion).toHaveBeenCalledWith(
+      expect.objectContaining({ forzar: true, asesorId: "ana" }),
+    );
+    expect(prisma.asignacion.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ presionadoEn: expect.any(Date) }),
+      }),
+    );
+    expect(prisma.interaccion.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          actor: "coordinador",
+          payload: expect.objectContaining({ presion: true }),
+        }),
+      }),
+    );
+    expect(emit).toHaveBeenCalledWith({ type: "bandeja", clienteId: "cli-1" });
+  });
+
+  it("fuera de sede del coordinador no revela el expediente", async () => {
+    const { prisma } = prismaAviso();
+    prisma.oportunidad.findUnique = jest.fn(async () => ({
+      id: "opp-1",
+      clienteId: "cli-1",
+      asesorAsignadoId: "ana",
+      cliente: { id: "cli-1", sedeInteresId: "otra-sede", asesorAsignadoId: "ana" },
+      conversaciones: [{ id: "conv-1" }],
+    }));
+    const engine = new AssignmentEngine(prisma as never, {
+      avisarAsignacion: jest.fn(),
+    } as never);
+    await expect(engine.reenviarAviso(coordinador, "opp-1")).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

@@ -112,6 +112,17 @@ export const ETAPA_COTIZACION = [
 export type EtapaCotizacion = (typeof ETAPA_COTIZACION)[number];
 export const EtapaCotizacionSchema = z.enum(ETAPA_COTIZACION);
 
+export const ETAPA_COTIZACION_LABEL: Record<EtapaCotizacion, string> = {
+  perfilando: "Perfilando",
+  explorando: "Explorando catálogo",
+  listo_para_cotizar: "Listo para cotizar",
+  sin_tarifa: "Sin tarifa publicada",
+  propuesta_enviada: "Propuesta enviada",
+  negociacion: "Negociación",
+  ganado: "Ganado",
+  perdido: "Perdido",
+};
+
 export const ETAPA_PIPELINE = [
   "nuevo_bot",
   "calificado",

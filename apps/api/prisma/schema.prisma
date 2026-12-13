@@ -693,6 +693,8 @@ model Asignacion {
   notificacionEstado  EstadoNotificacionAsesor? @map("notificacion_estado")
   notificacionDetalle String?                   @map("notificacion_detalle")
   notificacionEn      DateTime?                 @map("notificacion_en")
+  /// Último toque de «Presionar» desde supervisión (reenvío de aviso al asesor).
+  presionadoEn        DateTime?                 @map("presionado_en")
   creadoEn         DateTime        @default(now()) @map("creado_en")
 
   @@index([oportunidadId, vigente])
@@ -868,6 +870,7 @@ model Mensaje {
 
   @@unique([canal, externalMessageId])
   @@index([conversacionId, creadoEn])
+  @@index([conversacionId, autor, creadoEn(sort: Desc)], map: "mensajes_autor_por_conversacion_idx")
   @@map("mensajes")
 }
 

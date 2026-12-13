@@ -2,23 +2,44 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { RolUsuario } from "@tres-cielos/shared";
+import { puedeVerSupervision, type RolUsuario } from "@tres-cielos/shared";
 import { Logo } from "./logo";
 import { useAuth } from "@/lib/auth-context";
 import { devRoutesEnabled, isDevOnlyPath, panelHomePath } from "@/lib/panel-routes";
 
-const links = [
+type NavLink = {
+  href: string;
+  label: string;
+  shortLabel: string;
+  roles?: RolUsuario[];
+};
+
+const links: NavLink[] = [
   { href: "/", label: "Inicio", shortLabel: "Inicio" },
   { href: "/catalogo", label: "Catálogo", shortLabel: "Catálogo" },
   { href: "/sandbox/chat", label: "Chat sandbox", shortLabel: "Chat" },
   { href: "/crm", label: "CRM", shortLabel: "CRM" },
   { href: "/seguimiento", label: "Seguimiento", shortLabel: "Seguim." },
+  {
+    href: "/supervision",
+    label: "Supervisión",
+    shortLabel: "Superv.",
+    roles: ["coordinador", "admin"],
+  },
   { href: "/bandeja", label: "Bandeja", shortLabel: "Bandeja" },
-] as const;
+];
 
-const visibleLinks = devRoutesEnabled()
-  ? links
-  : links.filter((link) => !isDevOnlyPath(link.href));
+function visibleLinksFor(rol: RolUsuario | undefined) {
+  const scoped = links.filter((link) => {
+    if (!link.roles) return true;
+    if (!rol) return false;
+    if (link.href === "/supervision") return puedeVerSupervision(rol);
+    return link.roles.includes(rol);
+  });
+  return devRoutesEnabled()
+    ? scoped
+    : scoped.filter((link) => !isDevOnlyPath(link.href));
+}
 
 const ROL_LABEL: Record<RolUsuario, string> = {
   admin: "Administrador",
@@ -159,6 +180,8 @@ function SessionCluster({
 
 export function Header() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const visibleLinks = visibleLinksFor(user?.rol);
 
   return (
     <header className="sticky top-0 z-30 border-b border-white/60 bg-white/40 backdrop-blur-xl">

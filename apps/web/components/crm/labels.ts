@@ -8,6 +8,7 @@ import type {
 } from "@tres-cielos/shared";
 import {
   CTA_GUION_LABEL,
+  ETAPA_COTIZACION_LABEL,
   FECHA_ESTADO_LABEL,
   PASO_GUION_LABEL,
   RANGO_INVERSION_LABEL,
@@ -19,6 +20,7 @@ import {
 
 export {
   CTA_GUION_LABEL,
+  ETAPA_COTIZACION_LABEL,
   FECHA_ESTADO_LABEL,
   PASO_GUION_LABEL,
   RANGO_INVERSION_LABEL,
@@ -61,17 +63,6 @@ export const TIPO_HECHO_LABEL: Record<TipoInteraccion, string> = {
   brief_actualizado: "Brief actualizado",
   cambio_visita: "Visita",
   propuesta_enviada: "Propuesta enviada",
-};
-
-export const ETAPA_COTIZACION_LABEL: Record<EtapaCotizacion, string> = {
-  perfilando: "Perfilando",
-  explorando: "Explorando catálogo",
-  listo_para_cotizar: "Listo para cotizar",
-  sin_tarifa: "Sin tarifa publicada",
-  propuesta_enviada: "Propuesta enviada",
-  negociacion: "Negociación",
-  ganado: "Ganado",
-  perdido: "Perdido",
 };
 
 export const VISITA_LABEL: Record<VisitaEstado, string> = VISITA_ESTADO_LABEL;
