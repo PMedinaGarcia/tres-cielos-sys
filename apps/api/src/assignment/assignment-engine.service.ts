@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -568,6 +569,9 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     detalle: string | null;
   }> {
     if (!oportunidadId) throw new BadRequestException("DATOS_INCOMPLETOS");
+    if (actor.role !== "coordinador" && actor.role !== "admin") {
+      throw new ForbiddenException();
+    }
     if (!this.puedeEscribir() || !this.alertas) {
       throw new BadRequestException("AVISO_NO_DISPONIBLE");
     }
@@ -596,7 +600,13 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     }
     const asesorId = opp.asesorAsignadoId ?? opp.cliente.asesorAsignadoId;
     if (!asesorId) throw new BadRequestException("SIN_ASESOR");
-    await this.asegurarFilaAviso(opp.id, opp.clienteId, asesorId, actor.userId);
+    await this.asegurarFilaAviso(
+      opp.id,
+      opp.clienteId,
+      asesorId,
+      actor.userId,
+      actor.role === "admin" ? "admin" : "coordinador",
+    );
     const aviso = await this.alertas.avisarAsignacion({
       conversacionId: opp.conversaciones[0]?.id ?? `oportunidad:${opp.id}`,
       asesorId,
@@ -606,6 +616,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     const guardado = await this.marcarNotificacion(
       { clienteId: opp.clienteId, asesorId },
       aviso,
+      { presionadoEn: new Date() },
     );
     await this.prisma!.interaccion.create({
       data: {
@@ -613,16 +624,18 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
         oportunidadId: opp.id,
         conversacionId: opp.conversaciones[0]?.id ?? null,
         tipo: "asignacion",
-        actor: "admin",
+        actor: actor.role === "admin" ? "admin" : "coordinador",
         resumen: "Aviso reenviado al asesor",
         payload: {
           asesorId,
           estado: guardado.estado,
           detalle: guardado.detalle,
           usuarioId: actor.userId,
+          presion: true,
         },
       },
     });
+    this.realtime?.emit({ type: "bandeja", clienteId: opp.clienteId });
     return {
       oportunidadId: opp.id,
       asesorId,
@@ -1467,6 +1480,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
     clienteId: string,
     asesorId: string,
     actorUsuarioId: string,
+    actor: "admin" | "coordinador" = "admin",
   ): Promise<void> {
     await this.prisma!.$transaction(async (tx) => {
       const vigente = await tx.asignacion.findFirst({
@@ -1491,7 +1505,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
           clienteId,
           oportunidadId,
           usuarioDestinoId: asesorId,
-          actor: "admin",
+          actor,
           actorUsuarioId,
           regla: "manual",
           motivo: "reenvio_aviso",
@@ -1506,6 +1520,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
   private async marcarNotificacion(
     destino: { clienteId: string | null; asesorId: string },
     aviso: ResultadoAvisoAsignacion,
+    extras?: { presionadoEn?: Date },
   ): Promise<{
     estado: "pendiente" | "enviada" | "fallida" | "sin_correo" | "sin_config";
     detalle: string | null;
@@ -1523,6 +1538,7 @@ export class AssignmentEngine implements OnModuleInit, OnModuleDestroy {
           notificacionEstado: guardado.estado,
           notificacionDetalle: guardado.detalle,
           notificacionEn: new Date(),
+          ...(extras?.presionadoEn ? { presionadoEn: extras.presionadoEn } : {}),
         },
       });
     } catch (err) {

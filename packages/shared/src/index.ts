@@ -12,3 +12,4 @@ export * from "./whatsapp-content";
 export * from "./bandeja-media";
 export * from "./plantillas-bandeja";
 export * from "./seguimiento";
+export * from "./supervision";
