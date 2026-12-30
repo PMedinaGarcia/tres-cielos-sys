@@ -8,6 +8,8 @@ import { toolCatalogDefinitions } from "../../tools-catalog/tool-schemas";
 import { ToolsExecutorService } from "../../tools-catalog/tools-executor.service";
 import { RegistroConsultaCatalogoService } from "../../tools-catalog/registro-consulta-catalogo.service";
 import { LLM_PORT, OBJECT_STORAGE_PORT } from "../../ports/tokens";
+import { NOMBRE_DETECTOR } from "../script/nombre.tokens";
+import type { DetectorNombresLocal } from "../script/nombre-ner.local";
 import type { LlmPort } from "../../ports/llm.port";
 import { ScriptService } from "../script/script.service";
 import { HandoffService } from "../handoff/handoff.service";
@@ -39,6 +41,7 @@ import {
   applyCatalogWriteback,
   composePedidoCatalogoFromCampos,
   evaluarPedidoCotizacion,
+  harvestCamposConModelo,
   harvestCamposLexical,
   isFraseInteresCotizar,
   isEsperaCierre,
@@ -176,6 +179,8 @@ export class OrchestratorService {
     private readonly storage?: ObjectStoragePort,
     @Optional() private readonly catalogTools?: CatalogToolsService,
     @Optional() private readonly nurture?: NurtureWorkerService,
+    @Optional() @Inject(NOMBRE_DETECTOR)
+    private readonly nombreDetector?: DetectorNombresLocal | null,
   ) {}
 
   async handleTurn(inbound: InboundMessage): Promise<TurnResponse> {
@@ -343,8 +348,9 @@ export class OrchestratorService {
     });
 
     const pasoFrom = conv.pasoGuion;
-    const harvested = harvestCamposLexical(textoIn, conv.camposCapturados, {
+    const harvested = await harvestCamposConModelo(textoIn, conv.camposCapturados, {
       focusedPaso: conv.pasoGuion,
+      detectorNombres: this.nombreDetector ?? null,
     });
     let camposRuta =
       harvested.filled.length > 0 ? harvested.campos : conv.camposCapturados;
