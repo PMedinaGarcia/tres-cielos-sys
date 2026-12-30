@@ -32,6 +32,20 @@ import type {
   PasoGuion,
 } from "../types";
 import {
+  esNombrePersona,
+  extraerAutorreferencia,
+  mensajeEsSoloNombre,
+  normalizarNombre,
+  terceroAntesDelNombre,
+} from "./nombre-reglas";
+import {
+  detectarNombre,
+  esPasoDeNombre,
+  nombrePorPista,
+  type NombreDetectado,
+} from "./nombre-captura";
+import type { DetectorNombresLocal } from "./nombre-ner.local";
+import {
   explainFechaTentativa,
   fechaTentativaToIso,
   isoToFechaTentativa,
@@ -216,10 +230,17 @@ export function isRecotizarPorSlots(input: {
   return input.filled.some((k) => SLOTS_RECOTIZACION.includes(k));
 }
 
+export interface HarvestOptions {
+  focusedPaso?: PasoGuion;
+  now?: Date;
+  /** NER local; cuando está disponible se consulta para el nombre. */
+  detectorNombres?: DetectorNombresLocal | null;
+}
+
 export function harvestCamposLexical(
   texto: string,
   campos: CamposCapturados,
-  opts?: { focusedPaso?: PasoGuion; now?: Date },
+  opts?: HarvestOptions,
 ): HarvestResult {
   const next: CamposCapturados = { ...campos };
   const filled: HarvestFilledKey[] = [];
@@ -420,6 +441,40 @@ export function harvestCamposLexical(
   return { campos: next, filled, fechaMotivo, aforoMotivo, aforoFragmento };
 }
 
+/**
+ * Igual que `harvestCamposLexical`, pero completa el nombre con el NER local
+ * cuando las reglas no alcanzan (texto libre, nombres compuestos, minúsculas).
+ * Si el modelo no está disponible se comporta como la versión léxica.
+ */
+export async function harvestCamposConModelo(
+  texto: string,
+  campos: CamposCapturados,
+  opts?: HarvestOptions,
+): Promise<HarvestResult> {
+  const lexical = harvestCamposLexical(texto, campos, opts);
+  if (lexical.campos.nombre) return lexical;
+
+  const detector = opts?.detectorNombres;
+  if (!detector) return lexical;
+
+  const detectado = await detectarNombre({
+    texto,
+    pasoGuion: opts?.focusedPaso,
+    nombreExistente: lexical.campos.nombre ?? null,
+    detector,
+  });
+  if (!detectado) return lexical;
+
+  const camposNext: CamposCapturados = {
+    ...lexical.campos,
+    nombre: detectado.nombre,
+  };
+  const filled = lexical.filled.includes("nombre")
+    ? lexical.filled
+    : [...lexical.filled, "nombre" as HarvestFilledKey];
+  return { ...lexical, campos: camposNext, filled };
+}
+
 export function mergeLlmExtract(
   campos: CamposCapturados,
   extracted: LlmPasoExtract,
@@ -439,13 +494,14 @@ export function mergeLlmExtract(
   if (
     !next.nombre &&
     extracted.nombre &&
-    looksLikePersonName(extracted.nombre) &&
-    extraerNombreResiliente(texto, {
+    looksLikePersonName(normalizarNombre(extracted.nombre) ?? extracted.nombre) &&
+    (extraerNombreResiliente(texto, {
       nombreExistente: next.nombre,
       focusedPaso: opts?.focusedPaso,
-    })
+    }) ||
+      nombrePorPista(texto))
   ) {
-    next.nombre = extracted.nombre;
+    next.nombre = normalizarNombre(extracted.nombre) ?? extracted.nombre;
     mark("nombre");
   }
   if (!next.tipoEvento && extracted.tipoEvento) {
@@ -527,71 +583,65 @@ export function resumenCamposCapturados(
 
 const NAME_PARTICLE = /^(de|del|la|los|las|y)$/i;
 const NAME_TOKEN = /^[a-z]+(?:-[a-z]+)*$/i;
-const NAME_STOP =
-  /^(y|quiero|necesito|reservo|reservar|cotizar|cotizacion|pero|porque|para)$/i;
 
+/**
+ * Veredicto de nombre de persona sobre un valor ya guardado o propuesto.
+ * Delega en las reglas compartidas (`nombre-reglas`) para que el guion y el
+ * CRM juzguen igual.
+ */
 export function looksLikePersonName(value: string): boolean {
-  const cleaned = value.trim().replace(/\s+/g, " ");
-  if (!cleaned || cleaned.length < 2 || cleaned.length > 80) return false;
-  if (/[0-9@:/\\.]/.test(cleaned) || /https?:/i.test(cleaned)) return false;
-
-  const tokens = cleaned.split(" ");
-  if (tokens.length < 1 || tokens.length > 5) return false;
-  if (NAME_PARTICLE.test(tokens[0]) || NAME_PARTICLE.test(tokens[tokens.length - 1])) {
-    return false;
-  }
-
-  const normalized = stripAccents(cleaned.toLowerCase());
-  if (hasRejectedNameLexeme(normalized)) return false;
-  if (parseFechaVentana(value)) return false;
-
-  let nameTokens = 0;
-  for (const tok of tokens) {
-    const letters = stripAccents(tok);
-    if (NAME_PARTICLE.test(letters)) continue;
-    if (!NAME_TOKEN.test(letters) || letters.length < 2) return false;
-    nameTokens += 1;
-  }
-  return nameTokens >= 1;
+  if (parseFechaVentana(value.trim())) return false;
+  return esNombrePersona(value);
 }
 
 /**
  * Nombre del paso enfocado, o el mensaje completo cuando es solo una persona.
  * Así “Patricio” se guarda aunque el paso se haya revertido a la fecha.
+ *
+ * Es la versión sincrónica (solo reglas); el turno real usa
+ * `extraerNombreConModelo`, que además consulta el NER local.
  */
 export function extraerNombreResiliente(
   texto: string,
   opts?: { nombreExistente?: string | null; focusedPaso?: PasoGuion },
 ): string | null {
-  const directo = extractNombre(texto, opts);
-  if (directo) return directo;
-  if (opts?.nombreExistente) return null;
-  return nombreSiElMensajeEsSoloEso(texto);
+  const porPista = nombrePorPista(texto);
+  if (porPista) return porPista;
+
+  // “Mi esposo Luis y yo Ana”: el prospecto es quien habla tras “yo”.
+  const auto = extraerAutorreferencia(texto);
+  if (auto) {
+    const nombre = normalizarNombre(auto);
+    if (nombre && esNombrePersona(nombre)) return nombre;
+  }
+
+  const soloNombre = mensajeEsSoloNombre(texto);
+  if (opts?.nombreExistente && !soloNombre) return null;
+  if (!soloNombre) return null;
+  if (parseFechaVentana(texto.trim())) return null;
+  if (extractSiNo(texto) != null) return null;
+  if (extractTipoEvento(texto)) return null;
+  const nombre = normalizarNombre(texto);
+  if (!nombre || !esNombrePersona(nombre)) return null;
+  if (terceroAntesDelNombre(texto, nombre)) return null;
+  return nombre;
 }
 
-function nombreSiElMensajeEsSoloEso(texto: string): string | null {
-  const trimmed = texto.trim();
-  if (!trimmed) return null;
-  if (parseFechaVentana(trimmed)) return null;
-  if (extractSiNo(trimmed) != null) return null;
-  if (isFrasePeticionOInteres(trimmed)) return null;
-  if (extractTipoEvento(trimmed)) return null;
-
-  let cleaned = trimmed;
-  for (let i = 0; i < 3; i += 1) {
-    const next = cleaned.replace(
-      /^(hola|ola|hey|buenas?|qu[eé] tal|que tal|k tal)[\s,!.]*/i,
-      "",
-    );
-    if (next === cleaned) break;
-    cleaned = next;
-  }
-  cleaned = cleaned.replace(/[.,!?]+$/g, "").trim().replace(/\s+/g, " ");
-  if (!cleaned || /^(hola|ola|hey|buenas|si|sí|no|ok)$/i.test(cleaned)) {
-    return null;
-  }
-  if (!looksLikePersonName(cleaned)) return null;
-  return cleaned;
+/** Igual que `extraerNombreResiliente`, pero consulta el modelo local. */
+export async function extraerNombreConModelo(
+  texto: string,
+  opts?: {
+    nombreExistente?: string | null;
+    focusedPaso?: PasoGuion;
+    detector?: DetectorNombresLocal | null;
+  },
+): Promise<NombreDetectado | null> {
+  return detectarNombre({
+    texto,
+    pasoGuion: opts?.focusedPaso,
+    nombreExistente: opts?.nombreExistente,
+    detector: opts?.detector,
+  });
 }
 
 export function extractNombre(
@@ -599,37 +649,14 @@ export function extractNombre(
   opts?: { nombreExistente?: string | null; focusedPaso?: PasoGuion },
 ): string | null {
   if (parseFechaVentana(texto.trim())) return null;
-  if (opts?.nombreExistente && !hasNameCue(texto)) return null;
-  if (extractSiNo(texto) != null && !hasNameCue(texto)) return null;
-  if (isFrasePeticionOInteres(texto) && !hasNameCue(texto)) return null;
-
-  const looksLikeEvent = Boolean(extractTipoEvento(texto));
-  if (looksLikeEvent && !hasNameCue(texto)) return null;
-
-  const pasoNombre = isNombreFocusedPaso(opts?.focusedPaso);
-  if (!pasoNombre && !hasNameCue(texto)) return null;
-
-  let cleaned = texto.trim();
-  for (let i = 0; i < 3; i += 1) {
-    const next = cleaned.replace(
-      /^(hola|ola|hey|buenas?|qu[eé] tal|que tal|k tal)[\s,!.]*/i,
-      "",
-    );
-    if (next === cleaned) break;
-    cleaned = next;
-  }
-  const soy = cleaned.match(
-    /\b(?:me llamo|soy|mi nombre es)\s+(.+)$/i,
-  );
-  if (soy) cleaned = soy[1];
-  cleaned = takeNameSpan(cleaned);
-  cleaned = cleaned.replace(/[.,!?]+$/g, "").trim().replace(/\s+/g, " ");
-  if (cleaned.length < 2 || cleaned.length > 80) return null;
-  if (/^\d+$/.test(cleaned)) return null;
-  if (/^(hola|ola|hey|buenas|si|sí|no|ok)$/i.test(cleaned)) return null;
-  if (/^(si|sí)\b/i.test(cleaned) && !hasNameCue(texto)) return null;
-  if (!looksLikePersonName(cleaned)) return null;
-  return cleaned;
+  const porPista = nombrePorPista(texto);
+  if (porPista) return porPista;
+  if (extractSiNo(texto) != null) return null;
+  if (isFrasePeticionOInteres(texto)) return null;
+  if (extractTipoEvento(texto)) return null;
+  if (!esPasoDeNombre(opts?.focusedPaso)) return null;
+  if (!mensajeEsSoloNombre(texto)) return null;
+  return normalizarNombre(texto);
 }
 
 export function extractTipoEvento(texto: string): string | null {
@@ -817,10 +844,6 @@ export function applyCatalogWriteback(
   return next;
 }
 
-function hasNameCue(texto: string): boolean {
-  return /\b(?:me llamo|soy|mi nombre es)\b/i.test(texto);
-}
-
 function isFrasePeticionOInteres(texto: string): boolean {
   const t = stripAccents(texto.toLowerCase());
   return (
@@ -838,42 +861,6 @@ function isFrasePeticionOInteres(texto: string): boolean {
     /visitar/.test(t) ||
     /hablar/.test(t)
   );
-}
-
-function takeNameSpan(raw: string): string {
-  const tokens = raw.trim().split(/\s+/).filter(Boolean);
-  const out: string[] = [];
-  for (const tok of tokens) {
-    const hadComma = tok.includes(",");
-    const stripped = tok.replace(/[.,!?]+$/g, "");
-    if (!stripped) break;
-    if (out.length > 0 && NAME_STOP.test(stripAccents(stripped))) break;
-    if (out.length === 0 && NAME_STOP.test(stripAccents(stripped))) break;
-    out.push(stripped);
-    if (hadComma || out.length >= 5) break;
-  }
-  return out.join(" ");
-}
-
-function hasRejectedNameLexeme(normalized: string): boolean {
-  if (
-    /\b(quiero|necesito|info|precio|paquete|paquetes|hablar|asesor|horario|horarios|cuanto|pax|gente|hola|ola|hey|buenas|buenos|dias|tardes|noches|ok|si|sip|no)\b/.test(
-      normalized,
-    )
-  ) {
-    return true;
-  }
-  if (
-    /reserv|cotiz|informacion|disponib|agend|visit|ayud|invitad|persona/.test(
-      normalized,
-    )
-  ) {
-    return true;
-  }
-  for (const mes of MESES_ES) {
-    if (new RegExp(`\\b${stripAccents(mes)}\\b`).test(normalized)) return true;
-  }
-  return false;
 }
 
 function parseAforoPaso(texto: string): AforoParseResult {

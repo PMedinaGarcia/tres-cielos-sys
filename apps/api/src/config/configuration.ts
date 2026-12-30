@@ -89,6 +89,14 @@ export default () => {
       flow: (env.CONVERSATION_FLOW ?? "v2") as "v1" | "v2" | "v3" | "v4",
       canaryPct: Number(env.CONVERSATION_FLOW_CANARY_PCT ?? 0),
       fieldTestReset: env.FIELD_TEST_RESET === "1",
+      nombreNer: {
+        /** `local` = modelo ONNX en el proceso; `off` = solo reglas léxicas. */
+        mode: (env.NOMBRE_NER_MODE ?? "local") as "local" | "off",
+        /** Directorio del modelo; por default `assets/ner-nombre` del API. */
+        modelDir: env.NOMBRE_NER_MODEL_DIR || undefined,
+        /** Directorio de los .wasm de onnxruntime-web. */
+        wasmDir: env.NOMBRE_NER_WASM_DIR || undefined,
+      },
     },
   };
 };

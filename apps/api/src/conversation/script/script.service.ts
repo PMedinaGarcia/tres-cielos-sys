@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import {
+import { ConfigService } from "@nestjs/config";import {
   GUION_ADJUNTO_PAQUETE_BODAS,
   anioTarifaPublicada,
   copySedeUbicacionCorta,
@@ -25,6 +24,7 @@ import { extractScriptPasoWithLlm } from "./script-llm.extract";
 import { formatMemoriaParaModelo } from "../memoria/cliente-memoria.logic";
 import {
   assignSedeUnica,
+  harvestCamposConModelo,
   harvestCamposLexical,
   isGuionCompleto,
   mergeLlmExtract,
@@ -33,6 +33,8 @@ import {
   shouldCallLlmHarvest,
   type HarvestFilledKey,
 } from "./harvest-campos";
+import { NOMBRE_DETECTOR } from "./nombre.tokens";
+import type { DetectorNombresLocal } from "./nombre-ner.local";
 import { handleTurnV2 } from "./script-v2";
 import { handleTurnV3 } from "./script-v3";
 import { handleTurnV4 } from "./script-v4";
@@ -95,6 +97,8 @@ export class ScriptService {
   constructor(
     @Optional() @Inject(LLM_PORT) private readonly llm?: LlmPort,
     @Optional() private readonly config?: ConfigService,
+    @Optional() @Inject(NOMBRE_DETECTOR)
+    private readonly nombreDetector?: DetectorNombresLocal | null,
   ) {}
 
   /** ¿El turno debe quedar en captura de guion (sin RAG ni tools precio)? */
@@ -119,8 +123,9 @@ export class ScriptService {
     const trimmed = texto.trim();
     const aforoAntes = conv.camposCapturados.aforo;
 
-    let harvest = harvestCamposLexical(trimmed, conv.camposCapturados, {
+    let harvest = await harvestCamposConModelo(trimmed, conv.camposCapturados, {
       focusedPaso: focused,
+      detectorNombres: this.nombreDetector ?? null,
     });
     let campos = harvest.campos;
     const filled = [...harvest.filled];

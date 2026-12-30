@@ -232,7 +232,57 @@ Cumplir retención y política de datos del acuerdo; no entrenar modelos del cli
 | 5 | Object storage obligatorio cuando multimodal está activo | §4.3 + doc 08 |
 | 6 | CI de PR no depende de llamadas reales a OpenAI/Cohere | §5.2 |
 
-## 11. Relación con otros docs
+## 11. Detección local de nombre (NER en proceso)
+
+La captura del nombre del prospecto en el guion **no** usa el LLM del vendor: corre un modelo NER local, sin red, para que el nombre no dependa de latencia, cupo ni alucinación.
+
+| Aspecto | Valor |
+|---|---|
+| Modelo | `Xenova/distilbert-base-multilingual-cased-ner-hrl`, cuantizado `q8` (~135 MB) |
+| Runtime | `onnxruntime-web` backend **WASM**, 1 hilo, dentro del proceso Nest |
+| Tokenizer | `@huggingface/tokenizers` (WordPiece, sin dependencias nativas) |
+| Ubicación | `apps/api/assets/ner-nombre/` (`config.json`, `tokenizer.json`, `onnx/model_quantized.onnx`) |
+| Descarga | `pnpm --filter @tres-cielos/api ner:download` (el `.onnx` no va en git) |
+| Carga | Una vez por proceso, en el primer turno que necesita nombre (~0.6 s); después ~20 ms por mensaje |
+| Degradación | Si el modelo no está, el guion sigue con las reglas léxicas y lo registra en el log |
+
+### 11.1 Orden de decisión
+
+1. **Pista explícita** en el mensaje: “me llamo X”, “mi nombre es X”, “soy X”, “le habla X”.
+2. **Modelo local** cuando el texto es libre o viene en minúsculas: propone el span de persona.
+3. **Mensaje completo es el nombre** (turno enfocado en nombre).
+
+Siempre hay un paso final de reglas (`nombre-reglas.ts`): normaliza mayúsculas, quita tratamientos y cortesía, y **rechaza** frases de intención, catálogo, fechas, correos y teléfonos antes de guardar.
+
+### 11.2 Casos que resuelve
+
+| Entrada | Guardado |
+|---|---|
+| `ana` / `ANA` / `Ana.` | `Ana` |
+| `hola soy juan carlos` | `Juan Carlos` |
+| `Mi nombre es María de los Ángeles` | `María de los Ángeles` |
+| `Buenas tardes, soy Karla` | `Karla` |
+| `Lic. Fernanda Gómez` | `Fernanda Gómez` |
+| `Ana y Luis` | `Ana` (la primera persona) |
+| `Mi esposo Luis y yo Ana` | `Ana` (el prospecto es quien habla) |
+| `Es para mi hija Ximena` | *nada* (el nombre es de un tercero) |
+| `Quiero reservar` / `Tengo dudas` | *nada* |
+
+### 11.3 Variables de entorno
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `NOMBRE_NER_MODE` | `local` | `local` = modelo en proceso; `off` = solo reglas |
+| `NOMBRE_NER_MODEL_DIR` | `apps/api/assets/ner-nombre` | Directorio del modelo |
+| `NOMBRE_NER_WASM_DIR` | `node_modules/onnxruntime-web/dist` | Directorio de los `.wasm` |
+
+### 11.4 Costo y pruebas
+
+- No consume tokens de OpenAI ni llamadas de red: el cupo de IA no se ve afectado.
+- `nombre-reglas.spec.ts` cubre la normalización; `nombre-corpus.spec.ts` cubre 64 turnos reales y, cuando el modelo está presente, también lo ejecuta; `orchestrator-nombre.spec.ts` verifica el guardado de punta a punta.
+- La suite usa `NODE_OPTIONS=--experimental-vm-modules` (ya en el script `test`) porque `onnxruntime-web` carga su runtime WASM con `import()` dinámico.
+
+## 12. Relación con otros docs
 
 | Doc | Relación |
 |---|---|

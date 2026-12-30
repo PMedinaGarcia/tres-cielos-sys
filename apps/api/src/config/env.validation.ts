@@ -78,6 +78,13 @@ export const envSchema = z
     /** memory = índice in-process; prisma = pgvector + FTS. Default: memory si fake, prisma si live. */
     RAG_STORE: z.enum(["memory", "prisma"]).optional(),
     FETCH_CHANNEL_MEDIA: z.enum(["0", "1"]).optional(),
+
+    /** Detección de nombre en el guion: `local` = ONNX en proceso; `off` = solo reglas. */
+    NOMBRE_NER_MODE: z.enum(["local", "off"]).default("local"),
+    /** Directorio con el modelo NER (default: `apps/api/assets/ner-nombre`). */
+    NOMBRE_NER_MODEL_DIR: z.string().optional(),
+    /** Directorio con `ort-wasm-simd-threaded.wasm`. */
+    NOMBRE_NER_WASM_DIR: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (
