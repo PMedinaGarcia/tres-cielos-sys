@@ -1,6 +1,7 @@
 import type {
   CamposCapturados,
   ConversacionState,
+  EstadoBot,
   PasoGuion,
 } from "../types";
 
@@ -136,6 +137,18 @@ function listaNatural(partes: string[]): string {
   if (partes.length <= 1) return partes[0] ?? "";
   if (partes.length === 2) return `${partes[0]} y ${partes[1]}`;
   return `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+}
+
+/**
+ * El control humano solo lo suelta el asesor (devolver-a-bot) o el SLA.
+ * Un turno del bot nunca devuelve a `activo` un hilo que ya está en `humano`.
+ */
+export function estadoBotQuePrevalece(
+  actual: EstadoBot | null | undefined,
+  siguiente: EstadoBot | null | undefined,
+): EstadoBot {
+  if (actual === "humano" && siguiente !== "humano") return "humano";
+  return siguiente ?? actual ?? "activo";
 }
 
 /** El perfil en proceso gana si su último turno es igual o posterior al de la fila guardada. */

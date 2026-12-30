@@ -25,6 +25,7 @@ import {
   phoneFingerprint,
   resolveTelefonoCanal,
 } from "../conversation/telefono";
+import { estadoBotQuePrevalece } from "../conversation/memoria/cliente-memoria.logic";
 import {
   identifiersFromThread,
   mapCanalCrm,
@@ -231,7 +232,6 @@ export class ExpedientePersistService {
       });
     const fechaIso = fechaTentativaToIso(campos.fechaTentativa ?? null);
     const tipoEvento = mapTipoEvento(campos.tipoEvento);
-    const estadoAtencion = mapEstadoAtencion(conv.estadoBot);
     const identifiers = identifiersFromThread({
       canal: conv.canal,
       externalThreadId: conv.externalThreadId,
@@ -313,6 +313,10 @@ export class ExpedientePersistService {
 
     let oportunidadId: string;
     let conversacionId: string;
+    // El hilo pudo pasar a `humano` mientras este turno del bot se armaba:
+    // nunca se escribe un estado que suelte el control del asesor.
+    const estadoBot = estadoBotQuePrevalece(existing?.estadoBot, conv.estadoBot);
+    conv.estadoBot = estadoBot;
 
     if (existing) {
       oportunidadId = existing.oportunidadId;
@@ -334,7 +338,7 @@ export class ExpedientePersistService {
           clienteId: cliente.id,
           pasoGuion: conv.pasoGuion as PasoGuion,
           camposCapturados: camposToJson(campos),
-          estadoBot: conv.estadoBot,
+          estadoBot,
           sede: campos.sedeNombre ?? null,
           ultimaRuta: conv.ultimaRuta,
           motivoHandoff: conv.motivoHandoff,
@@ -390,19 +394,20 @@ export class ExpedientePersistService {
       conversacionId = created.id;
     }
 
-    await this.syncEstadoBotCliente(cliente.id, { estadoBot: conv.estadoBot });
+    await this.syncEstadoBotCliente(cliente.id, { estadoBot });
     await this.memoria?.flush(cliente.id, {
       ...conv,
+      estadoBot,
       oportunidadId,
       id: conversacionId,
     });
 
-    await this.syncEstadoAtencion(cliente.id, estadoAtencion, {
+    await this.syncEstadoAtencion(cliente.id, mapEstadoAtencion(estadoBot), {
       conversacionId,
       oportunidadId,
       actor: "bot",
-      resumen: `Estado de atención → ${estadoAtencion}`,
-      payload: { estadoBot: conv.estadoBot },
+      resumen: `Estado de atención → ${mapEstadoAtencion(estadoBot)}`,
+      payload: { estadoBot },
       skipIfSame: true,
     });
 
@@ -1133,6 +1138,14 @@ export class ExpedientePersistService {
       }
     ).updateMany;
     if (typeof updateMany !== "function") return;
+    // Un turno del bot no puede soltar un hilo que ya tomó un asesor.
+    if (data.estadoBot !== "humano") {
+      await updateMany({
+        where: { clienteId, estadoBot: { not: "humano" } },
+        data,
+      });
+      return;
+    }
     await updateMany({
       where: { clienteId },
       data,

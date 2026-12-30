@@ -357,6 +357,21 @@ export class InboundPipelineService {
     result: TurnResult,
   ): Promise<void> {
     if (message.meta?.sandbox === true) return;
+    // Otra réplica pudo haber dado el hilo a un asesor después del preflight.
+    // Antes de hablar se confirma contra la base que el bot sigue a cargo.
+    if (await this.tomoControlUnAsesor(message)) {
+      await this.audit.record({
+        tipo: "bot_decision",
+        actor: "bot",
+        conversacionId: result.conversacionId,
+        payload: {
+          ruta: "silencio",
+          estadoBot: "humano",
+          motivo: "toma_control_en_vuelo",
+        },
+      });
+      return;
+    }
     await this.outbound.send({
       canal: message.canal,
       externalThreadId: message.externalThreadId,
@@ -366,5 +381,28 @@ export class InboundPipelineService {
       plantillaUtilityId: result.waContent?.templateId,
       inReplyToExternalMessageId: message.externalMessageId,
     });
+  }
+
+  private async tomoControlUnAsesor(message: InboundMessage): Promise<boolean> {
+    if (!this.prisma || !process.env.DATABASE_URL) return false;
+    try {
+      const row = await this.prisma.conversacion.findUnique({
+        where: {
+          canal_externalThreadId: {
+            canal: mapCanalCrm(message.canal),
+            externalThreadId: message.externalThreadId,
+          },
+        },
+        select: { estadoBot: true },
+      });
+      return row?.estadoBot === "humano";
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo confirmar el control del hilo: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return false;
+    }
   }
 }

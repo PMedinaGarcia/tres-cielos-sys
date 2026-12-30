@@ -22,6 +22,7 @@ import {
   buildResumen,
   canonicalCamposJson,
   debeReanudar,
+  estadoBotQuePrevalece,
   mergeCampos,
   perfilLocalEsMasReciente,
   reanudacionYaSaludada,
@@ -148,8 +149,10 @@ export class ClienteMemoriaService {
     perfil.rutaComercial = replace
       ? (state.camposCapturados.rutaComercial ?? null)
       : (state.camposCapturados.rutaComercial ?? perfil.rutaComercial);
-    perfil.estadoBot = state.estadoBot;
-    perfil.asesorLockId = state.asesorLockId ?? null;
+    perfil.estadoBot = state.estadoBotDurable
+      ? state.estadoBot
+      : estadoBotQuePrevalece(perfil.estadoBot, state.estadoBot);
+    perfil.asesorLockId = state.asesorLockId ?? perfil.asesorLockId ?? null;
     perfil.slaVenceEn = state.slaVenceEn ?? null;
     perfil.cola = state.cola ?? null;
     perfil.motivoHandoff = state.motivoHandoff;
@@ -459,7 +462,10 @@ export class ClienteMemoriaService {
   private overlay(state: ConversacionState, perfil: PerfilMemoria, ahora: Date): void {
     state.camposCapturados = mergeCampos(perfil.campos, state.camposCapturados);
     state.pasoGuion = perfil.pasoGuion || state.pasoGuion;
-    state.estadoBot = perfil.estadoBot;
+    // El hilo en Postgres manda; si no se hidrató, manda el perfil.
+    if (!state.estadoBotDurable) {
+      state.estadoBot = estadoBotQuePrevalece(perfil.estadoBot, state.estadoBot);
+    }
     state.guionVersion = perfil.guionVersion ?? state.guionVersion;
     if (perfil.oportunidadAbiertaId) state.oportunidadId = perfil.oportunidadAbiertaId;
     if (perfil.asesorLockId) state.asesorLockId = perfil.asesorLockId;
