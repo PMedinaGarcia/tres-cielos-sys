@@ -46,6 +46,10 @@ coverage/
 apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
 
+# Modelo NER local (135 MB): se descarga con `pnpm --filter @tres-cielos/api ner:download`.
+# Se versionan config.json/tokenizer.json; el .onnx no va en git.
+apps/api/assets/ner-nombre/onnx/*.onnx
+
 # IDE
 .idea/
 .vscode/

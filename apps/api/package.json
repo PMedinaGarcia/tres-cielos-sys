@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "start:prod": "node dist/src/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "jest --config jest.config.js",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.js",
     "test:rag": "jest --config jest.config.js --testPathPatterns=\"rag\" --testPathPatterns=\"fixtures/knowledge\"",
     "test:orchestrator": "jest --config jest.config.js --testPathPatterns=conversation --testPathPatterns=tools-catalog --testPathPatterns=orchestrator-turn",
     "lint": "echo \"no lint yet\"",
@@ -18,11 +18,13 @@
     "prisma:seed": "prisma db seed",
     "sandbox:seed": "ts-node --transpile-only src/catalog-sandbox/seed.ts",
     "sandbox:eval": "ts-node --transpile-only src/catalog-sandbox/eval.ts",
-    "sandbox:xlsx": "ts-node --transpile-only src/catalog-sandbox/generate-xlsx.ts"
+    "sandbox:xlsx": "ts-node --transpile-only src/catalog-sandbox/generate-xlsx.ts",
+    "ner:download": "ts-node --transpile-only scripts/ner-download.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1097.0",
     "@aws-sdk/s3-request-presigner": "^3.1097.0",
+    "@huggingface/tokenizers": "0.3.0",
     "@nestjs/common": "^11.0.7",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.7",
@@ -41,6 +43,7 @@
     "hash-wasm": "^4.12.0",
     "helmet": "^8.3.0",
     "ioredis": "^5.4.2",
+    "onnxruntime-web": "1.22.0",
     "openai": "^7.1.0",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.37.0",
