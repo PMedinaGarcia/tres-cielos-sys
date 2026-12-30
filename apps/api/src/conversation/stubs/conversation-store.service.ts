@@ -66,6 +66,8 @@ export class ConversationStoreService {
         existing.actualizadoEn = new Date().toISOString();
       }
       rememberPerfil(existing, input);
+      // El hilo pudo pasar a un asesor en otra réplica: se relee antes de turnar.
+      await this.refrescarControl(existing);
       return this.withMemoria(existing, input.perfilWaId);
     }
 
@@ -183,6 +185,8 @@ export class ConversationStoreService {
     const conv = this.byId.get(conversacionId);
     if (!conv) throw new Error(`conversacion ${conversacionId} no encontrada`);
     Object.assign(conv, patch, { actualizadoEn: new Date().toISOString() });
+    // Quien fija el estado desde aquí (asesor, SLA, handoff) ya lo decidió.
+    if (patch.estadoBot) conv.estadoBotDurable = true;
     this.memoria?.commitFromState(conv);
     return conv;
   }
@@ -190,6 +194,38 @@ export class ConversationStoreService {
   clear(): void {
     this.byKey.clear();
     this.byId.clear();
+  }
+
+  /**
+   * Relee el estado del hilo en Postgres antes de turnar. El control humano
+   * solo lo suelta el asesor (devolver-a-bot) o el SLA; un turno del bot no.
+   */
+  private async refrescarControl(conv: ConversacionState): Promise<void> {
+    if (!this.prisma || !process.env.DATABASE_URL) return;
+    try {
+      const row = await this.prisma.conversacion.findUnique({
+        where: {
+          canal_externalThreadId: {
+            canal: mapCanalCrm(conv.canal),
+            externalThreadId: conv.externalThreadId,
+          },
+        },
+        select: { estadoBot: true, asesorLockId: true },
+      });
+      if (!row) return;
+      // Postgres es la autoridad: si el asesor liberó el hilo, aquí se ve.
+      if (row.estadoBot !== conv.estadoBot) {
+        conv.estadoBot = row.estadoBot;
+        this.memoria?.syncEstado(conv.id, { estadoBot: row.estadoBot });
+      }
+      if (row.asesorLockId) conv.asesorLockId = row.asesorLockId;
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo releer el control de ${conv.externalThreadId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   private async hydrateFromPrisma(
@@ -305,6 +341,7 @@ export class ConversationStoreService {
       canal: canalInbound,
       externalThreadId: row.externalThreadId ?? "",
       estadoBot: row.estadoBot,
+      estadoBotDurable: true,
       pasoGuion: paso,
       camposCapturados: campos,
       paqueteTentativoId: row.paqueteTentativoId,

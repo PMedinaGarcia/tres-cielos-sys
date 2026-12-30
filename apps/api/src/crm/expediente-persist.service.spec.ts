@@ -335,6 +335,40 @@ describe("ExpedientePersistService", () => {
     expect(prisma.asignacion.create).not.toHaveBeenCalled();
   });
 
+  it("un turno del bot no devuelve a activo un hilo que ya tiene asesor", async () => {
+    process.env.DATABASE_URL = "postgresql://test";
+    const prisma = mockPrisma();
+    prisma.conversacion.findUnique.mockImplementation(
+      async () =>
+        ({
+          id: "conv-1",
+          clienteId: "cli-1",
+          oportunidadId: "opp-1",
+          estadoBot: "humano",
+          asesorLockId: "asesor-1",
+          cliente: { id: "cli-1" },
+          oportunidad: {
+            briefJson: { version: 1 },
+            calificacion: "en_exploracion",
+            listoParaCotizar: false,
+            clienteId: "cli-1",
+            etapa: "nuevo_bot",
+          },
+          camposCapturados: {},
+        }) as never,
+    );
+    const svc = new ExpedientePersistService(prisma as never);
+    const conv = baseConv({ estadoBot: "activo" });
+    await svc.persistAfterTurn(conv);
+
+    expect(prisma.conversacion.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ estadoBot: "humano" }),
+      }),
+    );
+    expect(conv.estadoBot).toBe("humano");
+  });
+
   it("emite intencion_cotizar cuando el perfil queda listo y pidió cotizar", async () => {
     process.env.DATABASE_URL = "postgresql://test";
     const prisma = mockPrisma();

@@ -126,7 +126,7 @@ describe("RAG en espera no se solapa con el asesor", () => {
     store: ConversationStateStore,
     outbound: OutboundService,
     handler: TurnHandler,
-    prisma?: { mensaje: { findFirst: jest.Mock; create: jest.Mock } },
+    prisma?: unknown,
   ) {
     return new InboundPipelineService(
       new IdempotencyService(),
@@ -254,6 +254,55 @@ describe("RAG en espera no se solapa con el asesor", () => {
     });
     expect(outbound.drain()).toEqual([]);
     expect(store.getById(conv.id)?.estadoBot).toBe("humano");
+  });
+
+  it("otra réplica tomó el hilo: la respuesta ya armada no se envía", async () => {
+    delete process.env.QUOTA_MSG_HARD;
+    delete process.env.QUOTA_MSG_SOFT;
+    const prevDb = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "postgresql://test";
+    const store = new ConversationStateStore();
+    const outbound = new OutboundService();
+    const conv = store.getOrCreate("whatsapp", "wa:+52902");
+    store.setEstadoBot(conv.id, "activo");
+    // El store local dice activo; Postgres ya tiene el hilo con el asesor.
+    const prisma = {
+      mensaje: {
+        findFirst: jest.fn(async () => null),
+        create: jest.fn(async () => ({ id: "m" })),
+      },
+      conversacion: {
+        findUnique: jest.fn(async () => ({ estadoBot: "humano" })),
+      },
+    };
+    const pipeline = pipelineCon(
+      store,
+      outbound,
+      {
+        async handleTurn() {
+          return {
+            textoRespuesta: "Para continuar, elige la temporada de tu evento.",
+            ruta: "guion",
+            estadoBot: "activo",
+          };
+        },
+      },
+      prisma,
+    );
+    try {
+      const res = await pipeline.process({
+        canal: "whatsapp",
+        externalThreadId: "wa:+52902",
+        externalMessageId: "SM-carrera",
+        texto: "cuánto cuesta para dos días",
+        recibidoEn: new Date().toISOString(),
+      });
+      expect(res).toMatchObject({ ruta: "guion" });
+      expect(outbound.drain()).toEqual([]);
+    } finally {
+      if (prevDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDb;
+    }
   });
 });
 

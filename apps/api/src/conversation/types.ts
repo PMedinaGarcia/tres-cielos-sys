@@ -177,6 +177,8 @@ export interface ConversacionState {
   canal: string;
   externalThreadId: string;
   estadoBot: EstadoBot;
+  /** `estadoBot` viene de la fila durable del hilo, no de la caché. */
+  estadoBotDurable?: boolean;
   pasoGuion: PasoGuion;
   camposCapturados: CamposCapturados;
   paqueteTentativoId: string | null;

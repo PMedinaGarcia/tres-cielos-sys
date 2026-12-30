@@ -56,9 +56,12 @@ export class ConversationStateStore {
     const mem = this.getOrCreate(canal, externalThreadId);
     const perfil = await this.memoria?.buscarEstado(canal, externalThreadId);
     if (perfil) {
-      mem.estadoBot = perfil.estadoBot;
       mem.oportunidadId = perfil.oportunidadId ?? mem.oportunidadId;
       if (perfil.cola) mem.cola = perfil.cola;
+      // Sin Postgres la memoria es lo único que hay para saber si el bot calla.
+      if (!this.prisma || !process.env.DATABASE_URL) {
+        mem.estadoBot = perfil.estadoBot;
+      }
     }
     if (!this.prisma || !process.env.DATABASE_URL) return mem;
     try {
@@ -72,7 +75,9 @@ export class ConversationStateStore {
       });
       if (!row) return mem;
       mem.id = row.id;
-      if (!perfil) mem.estadoBot = row.estadoBot;
+      // El hilo en Postgres es la fuente de verdad del control humano: la
+      // memoria del cliente puede venir de otra réplica o de un turno viejo.
+      mem.estadoBot = row.estadoBot;
       mem.asesorLockId =
         (row as { asesorLockId?: string | null }).asesorLockId ?? null;
       const cola = (row as { cola?: string | null }).cola;
